@@ -74,13 +74,21 @@ supabase functions deploy vengajusti-upload --no-verify-jwt --project-ref ebhxbm
 
 Detalle de arquitectura, límites (1 GB en el plan gratis) y seguridad: [docs/files/imagenes-supabase.md](docs/files/imagenes-supabase.md).
 
-## Documentación
+## Documentation
+Review of the current Angular app (December 2026). These files are in English.
+
+- [Audit](docs/files/audit.md) — findings ranked Critical, High, Medium, Low, with file evidence and screenshots
+- [Improvement plan](docs/files/improvement-plan.md) — Phase 1 quick wins, Phase 2 structure and security, Phase 3 design refresh, Phase 4 later
+- [Architecture](docs/files/architecture.md) — routes, domain boundaries, folder layout, typing, what `shared/` actually holds
+- [Design](docs/files/design.md) — the comic system as implemented, and the art direction for the refresh
+- [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `contest-rejected-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
+
+## Documentación anterior
 - [Imágenes en Supabase Storage](docs/files/imagenes-supabase.md)
-- [Auditoría de los sitios originales](docs/files/auditoria.md)
+- [Auditoría de los sitios originales](docs/files/auditoria.md) — los dos sitios estáticos, no esta revisión
 - [Lista de mejoras](docs/files/mejoras.md)
-- [Guía de arquitectura](docs/files/guia-arquitectura.md) — stack, carpetas, BaaS, modelo de datos, reglas, deploy
-- [Guía de diseño](docs/files/guia-diseno.md) — colores, tipografía, componentes, responsive, flujos
-- [Capturas](docs/screenshots/) — `a-*`/`b-*` = sitios originales, `new-*` = app nueva (`-phone` 375 px, `-tablet` 768 px, `-desktop` 1440 px)
+- [Guía de arquitectura](docs/files/guia-arquitectura.md) — checklist de Firebase en español; el mapa actual del código está en [architecture.md](docs/files/architecture.md)
+- [Guía de diseño](docs/files/guia-diseno.md) — tokens en español; el sistema medido está en [design.md](docs/files/design.md)
 
 ## Créditos
 Desarrollado con ♥ y caos por **[FeithNoir](https://github.com/FeithNoir)**. Código bajo licencia MIT ([LICENSE](LICENSE)). Las imágenes de terceros enlazadas en los premios pertenecen a sus autores.

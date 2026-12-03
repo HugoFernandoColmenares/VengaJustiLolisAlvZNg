@@ -50,7 +50,6 @@ import { PendingAccount } from './pending-account';
                 <app-bar-chart [results]="d.tallies[c.id] ?? []" [label]="'Resultados de ' + c.title" />
               } @else if (d.mine[c.id]; as voted) {
                 <p class="notice notice--ok">✅ Ya votaste por <strong>{{ voted }}</strong>.</p>
-                <app-bar-chart [results]="d.tallies[c.id] ?? []" [label]="'Conteo parcial de ' + c.title" />
               } @else {
                 <fieldset [disabled]="busy() || !allowed()">
                   <legend class="sr-only">Elige tu nominado para {{ c.title }}</legend>
@@ -113,7 +112,7 @@ export class YearContest {
       const mine = await this.backend.myVotes(params.year);
       const tallies: Record<string, VoteResult[]> = {};
       await Promise.all(categories.map(async c => {
-        if (!c.open || mine[c.id]) tallies[c.id] = await this.backend.tally(params.year, c.id);
+        if (!c.open) tallies[c.id] = await this.backend.tally(params.year, c.id);
       }));
       return { categories, mine, tallies };
     },

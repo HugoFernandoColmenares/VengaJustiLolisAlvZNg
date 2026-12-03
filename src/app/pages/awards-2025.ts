@@ -4,13 +4,21 @@ import { BarChart } from '../shared/bar-chart';
 
 const AVATAR = ['#FFCC00', '#00BFFF', '#EC4899', '#22C55E', '#CC65FE', '#FF9F40'];
 
+/** Enlace a la misma ruta. Un "#id" suelto, con `<base href>`, abre la portada. */
+export function awardFragmentHref(pathname: string, id: string): string {
+  const path = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  return `${path}#${id}`;
+}
+
 @Component({
   selector: 'app-awards-2025',
   imports: [BarChart],
   template: `
     <div class="stack">
       <nav aria-label="Categorías 2025" class="jump">
-        @for (c of awards; track c.id) { <a class="btn" [href]="'#' + c.id" (click)="go($event, c.id)">{{ c.title }}</a> }
+        @for (c of awards; track c.id) {
+          <a class="btn" [href]="fragmentHref(c.id)" (click)="go($event, c.id)">{{ c.title }}</a>
+        }
       </nav>
 
       @for (c of awards; track c.id; let i = $index) {
@@ -73,6 +81,9 @@ const AVATAR = ['#FFCC00', '#00BFFF', '#EC4899', '#22C55E', '#CC65FE', '#FF9F40'
 export class Awards2025Page {
   protected readonly awards = AWARDS_2025;
   protected readonly opinions = OPINIONS_2025;
+  protected fragmentHref(id: string): string {
+    return awardFragmentHref(location.pathname, id);
+  }
   protected bg(img: string | null, i: number) {
     const shade = 'linear-gradient(to right, rgba(0,0,0,.85), rgba(0,0,0,.25))';
     if (img) return `${shade}, url('${img}')`;

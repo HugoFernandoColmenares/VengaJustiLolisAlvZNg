@@ -6,11 +6,15 @@ import { AccountStatus } from '../core/backend/models';
   selector: 'app-pending-account',
   template: `
     <section class="card pending" role="status" aria-labelledby="pendiente-titulo">
-      <h2 id="pendiente-titulo" class="card__head">Tu cuenta está pendiente de aprobación</h2>
+      <h2 id="pendiente-titulo" class="card__head">
+        @if (status() === 'rejected') { Tu solicitud fue rechazada } @else { Tu cuenta está pendiente de aprobación }
+      </h2>
       <div class="card__body">
-        <p>Un admin del grupo tiene que aceptarte antes de que puedas votar.</p>
         @if (status() === 'rejected') {
-          <p>Tu solicitud fue rechazada. Si crees que es un error, escríbele a un admin.</p>
+          <p>Un admin del grupo rechazó tu cuenta, así que votar sigue bloqueado.</p>
+          <p>Si crees que es un error, escríbele a un admin.</p>
+        } @else {
+          <p>Un admin del grupo tiene que aceptarte antes de que puedas votar.</p>
         }
         <p>Mientras tanto puedes leer los posts y el lore.</p>
         <button class="btn" type="button" (click)="backend.signOut()">Cerrar sesión</button>

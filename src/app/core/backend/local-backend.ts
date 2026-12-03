@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { AlreadyVotedError, Backend, PendingAccountError, canParticipate, contestPostId, voteId } from './backend';
+import { AlreadyVotedError, Backend, PendingAccountError, calendarNoonUtc, canParticipate, contestPostId, voteId } from './backend';
 import { AccountStatus, AppUser, Category, Post, UserAccount, Vote, VoteResult } from './models';
 import { environment } from '../../../environments/environment';
 
@@ -13,7 +13,7 @@ interface Db {
 }
 
 const year = environment.votingYear;
-const seededAt = Date.UTC(2026, 0, 15);
+const seededAt = calendarNoonUtc(2026, 0, 15);
 
 const pendingUser = (uid: string, displayName: string, email: string): UserAccount => ({
   uid, email, displayName, photoURL: null, status: 'pending', createdAt: seededAt, approvedAt: null, approvedBy: null,
@@ -40,16 +40,16 @@ const seed = (): Db => ({
   posts: [
     {
       id: 'premios-2026', title: 'Premios VengaJusti 2026', authorUid: 'demo-user', authorName: 'Sistema',
-      createdAt: Date.UTC(2026, 10, 1), tags: ['premios', 'votacion'], contestYear: 2026,
+      createdAt: calendarNoonUtc(2026, 10, 1), tags: ['premios', 'votacion'], contestYear: 2026,
       body: 'Categorías y nominados de este año. Vota mientras la categoría siga abierta. Si ya cerró, aquí están los resultados.',
     },
     {
       id: 'premios-2025', title: 'Premios VengaJusti 2025', authorUid: 'demo-user', authorName: 'Sistema',
-      createdAt: Date.UTC(2025, 11, 20), tags: ['premios', 'resultados'], contestYear: 2025,
+      createdAt: calendarNoonUtc(2025, 11, 20), tags: ['premios', 'resultados'], contestYear: 2025,
       body: 'Resultados oficiales de 2025, con gráficos y la voz del pueblo. La votación de ese año ya cerró.',
     },
     {
-      id: 'bienvenida', title: 'Modo demo activo', authorUid: 'demo', authorName: 'Sistema', createdAt: Date.UTC(2026, 9, 1), tags: ['demo'],
+      id: 'bienvenida', title: 'Modo demo activo', authorUid: 'demo', authorName: 'Sistema', createdAt: calendarNoonUtc(2026, 9, 1), tags: ['demo'],
       body: 'Este post vive solo en tu navegador (localStorage). Cuando se configure Firebase, los posts y votos serán compartidos por todo el grupo.',
     },
   ],

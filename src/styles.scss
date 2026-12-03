@@ -34,9 +34,9 @@ img { max-width: 100%; height: auto; display: block; }
 .page { padding-block: var(--s-6) var(--s-8); }
 
 /* Títulos de página con subrayado rosa, como en el original */
-.page-title { font-size: clamp(3.4rem, 8vw, 6rem); text-align: center; padding: var(--s-5) 0 var(--s-6); position: relative; }
-.page-title::after { content: ''; position: absolute; bottom: var(--s-3); left: 50%; transform: translateX(-50%); width: 10rem; height: 6px; background: var(--c-pink); border: 2px solid var(--c-ink); }
-.kicker { font-family: var(--f-retro); font-size: 2.2rem; text-align: center; color: var(--c-muted); margin-top: calc(-1 * var(--s-4)); }
+.page-title { font-size: clamp(3.4rem, 8vw, 6rem); text-align: center; padding: var(--s-5) 0 var(--s-4); position: relative; }
+.page-title::after { content: ''; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 10rem; height: 6px; background: var(--c-pink); border: 2px solid var(--c-ink); }
+.kicker { font-family: var(--f-retro); font-size: 2.2rem; text-align: center; color: var(--c-muted); margin: var(--s-4) auto var(--s-5); }
 .section-title { font-size: clamp(2.8rem, 5vw, 4rem); margin-bottom: var(--s-5); }
 .section-title.center { text-align: center; }
 
@@ -50,7 +50,7 @@ img { max-width: 100%; height: auto; display: block; }
 .btn:hover { transform: translate(-2px,-2px); box-shadow: 5px 5px 0 0 var(--c-ink); }
 .btn:active { transform: translate(2px,2px); box-shadow: none; }
 .btn[disabled] { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
-.btn--yellow { background: var(--c-yellow); } .btn--pink { background: var(--c-pink); color: #fff; text-shadow: 2px 2px 0 var(--c-ink); }
+.btn--yellow { background: var(--c-yellow); } .btn--pink { background: var(--c-pink); color: #000; }
 .btn--blue { background: var(--c-blue); } .btn--dark { background: var(--c-dark); color: var(--c-yellow); }
 
 /* Tarjetas cómic */

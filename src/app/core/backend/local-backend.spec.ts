@@ -1,5 +1,10 @@
-import { AlreadyVotedError } from './backend';
+import { AlreadyVotedError, fallbackContestPost } from './backend';
 import { LocalBackend } from './local-backend';
+
+/** Día civil en Colombia, sin depender del huso de la máquina que corre el test. */
+function bogotaDay(ms: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+}
 
 describe('LocalBackend', () => {
   beforeEach(() => localStorage.clear());
@@ -76,5 +81,13 @@ describe('LocalBackend', () => {
     expect(names).toContain('Kevin');
     await b.setUserStatus('user-ralex', 'approved');
     expect((await b.listUsers()).find(u => u.uid === 'user-ralex')?.approvedBy).toBe('demo-user');
+  });
+
+  it('las fechas de premios caen en el día previsto en Bogotá', async () => {
+    const posts = await new LocalBackend().listPosts();
+    expect(bogotaDay(posts.find(p => p.id === 'premios-2026')!.createdAt)).toBe('2026-11-01');
+    expect(bogotaDay(posts.find(p => p.id === 'premios-2025')!.createdAt)).toBe('2025-12-20');
+    expect(bogotaDay(posts.find(p => p.id === 'bienvenida')!.createdAt)).toBe('2026-10-01');
+    expect(bogotaDay(fallbackContestPost('premios-2024', 2024).createdAt)).toBe('2024-01-01');
   });
 });

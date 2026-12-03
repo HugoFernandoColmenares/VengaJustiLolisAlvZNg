@@ -52,6 +52,11 @@ export function canParticipate(user: AppUser | null | undefined): boolean {
   return !!user && (user.isAdmin || user.status === 'approved');
 }
 
+/** Mediodía UTC: el día del calendario se conserva en America/Bogota (UTC−5). */
+export function calendarNoonUtc(year: number, monthIndex: number, day: number): number {
+  return Date.UTC(year, monthIndex, day, 12);
+}
+
 export function fallbackContestPost(id: string, year: number): Post {
   const historical = year === 2025;
   return {
@@ -62,7 +67,7 @@ export function fallbackContestPost(id: string, year: number): Post {
       : 'Categorías y nominados de este año. Mientras la votación esté abierta se vota aquí; al cerrarla, quedan los resultados. Un admin puede publicar el texto oficial de este post.',
     authorUid: 'sistema',
     authorName: 'VengaJusti',
-    createdAt: Date.UTC(year, 0, 1),
+    createdAt: calendarNoonUtc(year, 0, 1),
     tags: ['premios'],
     contestYear: year,
   };

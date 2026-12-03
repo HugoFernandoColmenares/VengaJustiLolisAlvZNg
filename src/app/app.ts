@@ -25,7 +25,9 @@ import { BACKEND } from './core/backend/backend';
       <p class="demo-bar" role="status">Modo demo: votos y posts se guardan solo en este navegador.</p>
     }
     @if (backend.user(); as u) {
-      @if (!u.isAdmin && u.status !== 'approved') {
+      @if (!u.isAdmin && u.status === 'rejected') {
+        <p class="pending-bar" role="status">Tu solicitud fue rechazada. Puedes leer; votar sigue bloqueado.</p>
+      } @else if (!u.isAdmin && u.status !== 'approved') {
         <p class="pending-bar" role="status">Tu cuenta está pendiente de aprobación. Puedes leer; votar sigue bloqueado.</p>
       }
     }
@@ -50,14 +52,14 @@ import { BACKEND } from './core/backend/backend';
       background: var(--c-yellow); border-bottom: var(--bw) solid #000; }
     .nav.is-open { display: flex; }
     .nav .btn { font-size: 1.9rem; padding: .6rem 1.6rem; }
-    .nav .btn.is-active { background: var(--c-pink); color: #fff; text-shadow: 2px 2px 0 #000; }
+    .nav .btn.is-active { background: var(--c-pink); color: #000; }
     @media (min-width: 1024px) {
       .menu-toggle { display: none; }
       .nav { display: flex; flex-direction: row; position: static; padding: 0; background: none; border: 0; }
     }
     .demo-bar, .pending-bar { margin: 0; line-height: 1.2; text-align: center; font-family: var(--f-retro); font-size: 1.8rem; padding: .4rem 1rem; overflow-wrap: anywhere; }
     .demo-bar { background: #000; color: var(--c-yellow); }
-    .pending-bar { background: var(--c-pink); color: #fff; text-shadow: 1px 1px 0 #000; }
+    .pending-bar { background: var(--c-pink); color: #000; }
     main { display: block; min-height: 60vh; outline: none; }
     .site-footer { margin-top: 8rem; background: var(--c-dark); color: #fff; padding: 6rem 2rem 3rem; text-align: center; border-top: var(--bw) solid #000; position: relative; }
     .site-footer::before { content: 'FINISH!'; position: absolute; top: -3.5rem; left: 50%; transform: translateX(-50%) rotate(-2deg);
@@ -90,5 +92,6 @@ export class App {
     { path: '/', label: 'Inicio' },
     { path: '/posts', label: 'Posts' },
     { path: '/lore', label: 'Lore' },
+    { path: '/personajes', label: 'Elenco' },
   ];
 }

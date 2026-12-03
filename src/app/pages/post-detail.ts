@@ -1,5 +1,6 @@
-import { Component, effect, inject, input, resource } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, resource } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BACKEND, contestYearFromId, fallbackContestPost } from '../core/backend/backend';
 import { httpsImageUrl } from '../core/data/image-optimize.data';
@@ -41,6 +42,8 @@ import { YearContest } from '../shared/year-contest';
 export class PostDetailPage {
   private readonly backend = inject(BACKEND);
   private readonly route = inject(ActivatedRoute);
+  private readonly title = inject(Title);
+  private readonly defaultTitle = 'VengaJustiLolis Alv Z — Premios, lore y caos de la Grieta';
   readonly id = input.required<string>();
   protected readonly post = resource({
     params: () => this.id(),
@@ -54,12 +57,15 @@ export class PostDetailPage {
   protected cover(url: string | null | undefined) { return httpsImageUrl(url); }
 
   constructor() {
-    effect(() => {
+    inject(DestroyRef).onDestroy(() => this.title.setTitle(this.defaultTitle));
+    effect((onCleanup) => {
+      if (this.post.isLoading()) return;
       const ready = this.post.value();
+      this.title.setTitle(ready ? `${ready.title} — VengaJustiLolis` : 'Te perdiste en la Grieta');
       const fragment = this.route.snapshot.fragment;
       if (!ready || !fragment) return;
       const timer = setTimeout(() => document.getElementById(fragment)?.scrollIntoView(), 0);
-      return () => clearTimeout(timer);
+      onCleanup(() => clearTimeout(timer));
     });
   }
 }

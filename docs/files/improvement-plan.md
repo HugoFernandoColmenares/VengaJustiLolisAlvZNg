@@ -1,8 +1,10 @@
 # Improvement plan
 
-Phased work for **VengaJustiLolis Alv Z**. This plan does not change the app. Each item points at a finding in [audit.md](audit.md). Do Phase 1 before the 2026 vote is treated as real. Do Phase 2 before more years of awards are added in the admin. Phase 3 stays inside the comic system described in [design.md](design.md). No "impeccable" or other design-skill package is installed here; Phase 3 is the art direction from that document.
+Phased work for **VengaJustiLolis Alv Z**. Each item points at a finding in [audit.md](audit.md), except Phase 5, which adds a Google profile and an agent connector. Phase 1 is implemented in the app. Do Phase 2 before more years of awards are added in the admin. Phase 3 stays inside the comic system described in [design.md](design.md). No "impeccable" or other design-skill package is installed here; Phase 3 is the art direction from that document.
 
 ## Phase 1 — Quick wins
+
+Status: implemented.
 
 Small, user-visible fixes. No module move.
 
@@ -83,6 +85,53 @@ Apply [design.md](design.md). Stay in the fanzine. Do not introduce a new palett
 - **Firebase upgrade** when a release clears `websocket-driver` and the `@grpc/grpc-js` advisories (M9). Re-run `npm audit --omit=dev`. Do not force-downgrade the SDK.
 - **Image upload in demo** only if you need screenshots of it. A local object URL is enough. Do not weaken the Edge Function to make the demo upload for real.
 - **Focus trap** on the mobile menu if the dropdown grows past four links (M2).
+
+## Phase 5 — Google profile and an agent connector
+
+Two additions. Neither is a quick win. Build them after Phase 2's identity split if that split lands first; otherwise keep the new UI under `src/app/pages/` and the new fields on `UserAccount` in `src/app/core/backend/models.ts`, and move them when the folders move.
+
+### Simple Google registration, with a full account screen
+
+Google sign-in already exists (`FirebaseBackend.signIn` uses `signInWithPopup`). What is missing is a profile the person can see and finish. Registration stays "sign in with Google, then confirm who you are." There is no password form.
+
+The account document gains two fields next to the ones it already has (`email`, `displayName`, `photoURL`, `status`, `createdAt`, `approvedAt`, `approvedBy`):
+
+| Field | Required | Source | Rules |
+|---|---|---|---|
+| `email` | yes, from Google | ID token. The person cannot type a different address | Read-only in the UI. Keep the existing `emailOk()` check |
+| `nickname` | yes to finish registration | Typed by the person. Shown everywhere the group sees a name (ballots stay anonymous; posts and the account screen use this) | String, 1–40 characters, trimmed. Not the Google `displayName` |
+| `birthday` | no | Date input. Stored as `YYYY-MM-DD` or `null` | Optional. No age gate. Absent means "sin fecha" |
+
+`displayName` stays the Google name for the admin roster. The public name is `nickname`.
+
+Build the whole account surface in the app, in the same comic system (yellow header, black border, pink only as a fill with black text):
+
+1. **Route `/cuenta`.** Title `Tu cuenta — VengaJustiLolis`. Linked from the header once there is a session (the wordmark row gains the nickname, not a fifth always-on item that crowds Inicio / Posts / Lore / Elenco).
+2. **Signed out.** The page explains that the group uses Google, then one button: "Iniciar sesión con Google". In demo mode the same page offers the existing admin and pending demo buttons, labeled as demo.
+3. **Finish registration.** After the first Google sign-in, if `nickname` is empty, send the person to `/cuenta` and block voting until they save a nickname. Approval stays a separate step: a new account is still `pending` until an admin accepts it. Birthday can be left blank.
+4. **Profile, signed in.** One card shows the photo, nickname, email, birthday or "Sin fecha", and the status (pendiente, aprobada, rechazada). A form on the same page edits nickname and birthday only. Email is text, not an input. Save and a success notice. Sign out on the same card.
+5. **Admin roster.** Each row shows nickname, email, and status. Approving still does not edit the profile.
+6. **Persistence.** `LocalBackend` stores the new fields in the demo database. `FirebaseBackend.ensureAccount` creates `nickname` from a trimmed Google name only as a placeholder, then the person confirms it. The user may update **only** `nickname` and `birthday` on their own `users/{uid}` document. Admins still change only `status`, `approvedAt`, and `approvedBy`. Extend `profileKeys()` and add an `update` rule for the owner that cannot touch `status`. Cover both writes in `firestore.rules.spec.ts`.
+7. **Demo.** `signIn` and `signInPending` seed a nickname. Kevin's birthday stays empty so the optional state is visible.
+
+Do not collect a birthday to decide who may vote. Do not show the birthday on public posts.
+
+### API / MCP connector for AI agents
+
+The site is a static client. Agents need a server they can call. Add a small MCP server in `mcp/` (Node, `@modelcontextprotocol/sdk`, stdio transport) that reads the same public data the site shows. It does not cast votes and it does not write Firestore.
+
+Tools, all read-only in the first cut:
+
+| Tool | Returns |
+|---|---|
+| `list_posts` | id, title, date, tags, whether it is a contest |
+| `get_post` | title, body, author nickname, contest year |
+| `list_characters` | id, name, bio from `lore.data.ts` |
+| `get_lore_summary` | synopsis and location text |
+| `list_award_categories` | year, title, open or closed, nominees. Counts only when the category is closed |
+| `get_account` | requires a Firebase ID token passed by the agent. Returns email, nickname, birthday, status for that uid. No token, no profile |
+
+Run it with `npm run mcp`. Document the command and the tool list in the README. Secrets stay in the environment (`FIREBASE_PROJECT_ID` and a read path); the repo keeps them empty. A later cut can expose the same tools over streamable HTTP for a hosted agent. Do not put the service-role key or the Supabase secret in the MCP process.
 
 ## Suggested order of proof
 

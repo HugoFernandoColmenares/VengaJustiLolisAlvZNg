@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
-import { AWARDS_2025, OPINIONS_2025 } from '../core/data/awards-2025.data';
-import { BarChart } from '../shared/bar-chart';
+import { AWARDS_2025, OPINIONS_2025 } from './awards-2025.data';
+import { BarChart } from './bar-chart';
+import { WinnerSlab } from './winner-slab';
 
 const AVATAR = ['#FFCC00', '#00BFFF', '#EC4899', '#22C55E', '#CC65FE', '#FF9F40'];
 
@@ -12,7 +13,7 @@ export function awardFragmentHref(pathname: string, id: string): string {
 
 @Component({
   selector: 'app-awards-2025',
-  imports: [BarChart],
+  imports: [BarChart, WinnerSlab],
   template: `
     <div class="stack">
       <nav aria-label="Categorías 2025" class="jump">
@@ -26,11 +27,7 @@ export function awardFragmentHref(pathname: string, id: string): string {
           <h2 class="cat__hero" [id]="c.id + '-t'" [style.background-image]="bg(c.image, i)">{{ c.title }}</h2>
           <div class="card__body cat__body">
             <p class="flavor">{{ c.flavor }}</p>
-            <div class="winner">
-              <span class="winner__label">🏆 {{ c.tie ? 'Empate histórico' : 'Ganador indiscutible' }}</span>
-              <span class="winner__name">{{ c.winner }}</span>
-              <span>{{ c.description }}</span>
-            </div>
+            <app-winner-slab [label]="c.tie ? 'Empate histórico' : 'Ganador indiscutible'" [name]="c.winner" [detail]="c.description" />
             <app-bar-chart [results]="c.results" [label]="'Votos de ' + c.title" />
           </div>
         </section>
@@ -65,9 +62,6 @@ export function awardFragmentHref(pathname: string, id: string): string {
       border-bottom: var(--bw) solid #000; word-break: break-word; }
     .cat__body { display: flex; flex-direction: column; gap: 2rem; }
     .flavor { font-family: var(--f-retro); font-size: 2.2rem; line-height: 1.3; margin: 0; }
-    .winner { display: flex; flex-direction: column; background: var(--c-yellow); border: var(--bw) solid #000; padding: 1.6rem 2rem; box-shadow: var(--sh-sm); }
-    .winner__label { font-family: var(--f-retro); font-size: 2rem; }
-    .winner__name { font-family: var(--f-display); font-size: clamp(2.8rem, 6vw, 4rem); line-height: 1.1; }
     .bubbles { list-style: none; margin: 0; padding: 2.4rem; display: flex; flex-direction: column; gap: 2.4rem;
       background-image: linear-gradient(#eee .1rem, transparent .1rem); background-size: 100% 2.4rem; }
     .dialog { display: flex; gap: 1.5rem; align-items: flex-start; }

@@ -1,6 +1,6 @@
 import { Component, inject, input } from '@angular/core';
-import { BACKEND } from '../core/backend/backend';
 import { AccountStatus } from '../core/backend/models';
+import { IDENTITY } from './identity.port';
 
 @Component({
   selector: 'app-pending-account',
@@ -17,7 +17,7 @@ import { AccountStatus } from '../core/backend/models';
           <p>Un admin del grupo tiene que aceptarte antes de que puedas votar.</p>
         }
         <p>Mientras tanto puedes leer los posts y el lore.</p>
-        <button class="btn" type="button" (click)="backend.signOut()">Cerrar sesión</button>
+        <button class="btn" type="button" (click)="identity.signOut()">Cerrar sesión</button>
       </div>
     </section>
   `,
@@ -29,5 +29,5 @@ import { AccountStatus } from '../core/backend/models';
 })
 export class PendingAccount {
   readonly status = input<AccountStatus>('pending');
-  protected readonly backend = inject(BACKEND);
+  protected readonly identity = inject(IDENTITY);
 }

@@ -1,7 +1,7 @@
 rules_version = '2';
 // Reglas de VengaJusti (plan Spark, proyecto vengajustilolisalvz).
-// No las despliega CI. Después de revisarlas:
-//   firebase deploy --only firestore:rules,firestore:indexes
+// En main, deploy.yml las publica si el secret FIREBASE_SERVICE_ACCOUNT existe.
+// Sin ese secret: firebase deploy --only firestore:rules,firestore:indexes
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -66,6 +66,51 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function nomineeOk(name) {
+      return name is string
+        && name.size() > 0
+        && name.size() <= 80
+        && !name.matches('.*[./\\*\\[\\]~].*');
+    }
+    function nomineesOk(names) {
+      return (names.size() < 1 || nomineeOk(names[0]))
+        && (names.size() < 2 || nomineeOk(names[1]))
+        && (names.size() < 3 || nomineeOk(names[2]))
+        && (names.size() < 4 || nomineeOk(names[3]))
+        && (names.size() < 5 || nomineeOk(names[4]))
+        && (names.size() < 6 || nomineeOk(names[5]))
+        && (names.size() < 7 || nomineeOk(names[6]))
+        && (names.size() < 8 || nomineeOk(names[7]))
+        && (names.size() < 9 || nomineeOk(names[8]))
+        && (names.size() < 10 || nomineeOk(names[9]))
+        && (names.size() < 11 || nomineeOk(names[10]))
+        && (names.size() < 12 || nomineeOk(names[11]))
+        && (names.size() < 13 || nomineeOk(names[12]))
+        && (names.size() < 14 || nomineeOk(names[13]))
+        && (names.size() < 15 || nomineeOk(names[14]))
+        && (names.size() < 16 || nomineeOk(names[15]))
+        && (names.size() < 17 || nomineeOk(names[16]))
+        && (names.size() < 18 || nomineeOk(names[17]))
+        && (names.size() < 19 || nomineeOk(names[18]))
+        && (names.size() < 20 || nomineeOk(names[19]))
+        && (names.size() < 21 || nomineeOk(names[20]))
+        && (names.size() < 22 || nomineeOk(names[21]))
+        && (names.size() < 23 || nomineeOk(names[22]))
+        && (names.size() < 24 || nomineeOk(names[23]))
+        && (names.size() < 25 || nomineeOk(names[24]))
+        && (names.size() < 26 || nomineeOk(names[25]))
+        && (names.size() < 27 || nomineeOk(names[26]))
+        && (names.size() < 28 || nomineeOk(names[27]))
+        && (names.size() < 29 || nomineeOk(names[28]))
+        && (names.size() < 30 || nomineeOk(names[29]));
+    }
+    function categoryImageOk() {
+      return !('image' in request.resource.data)
+        || request.resource.data.image == null
+        || (request.resource.data.image is string
+            && request.resource.data.image.matches('^https://ebhxbmtmrayolmlkdsom\\.supabase\\.co/storage/v1/object/public/vengajusti/.*'));
+    }
+
     // Categorías votables. Id = "{year}_{slug}". Solo admins crean/editan.
     match /categories/{catId} {
       allow read: if true;
@@ -73,6 +118,12 @@ service cloud.firestore {
         && request.resource.data.year is int
         && request.resource.data.title is string
         && request.resource.data.nominees is list
+        && request.resource.data.nominees.size() > 0
+        && request.resource.data.nominees.size() <= 30
+        && nomineesOk(request.resource.data.nominees)
+        && request.resource.data.open is bool
+        && request.resource.data.order is int
+        && categoryImageOk()
         && catId == string(request.resource.data.year) + '_' + request.resource.data.slug;
       allow delete: if isAdmin();
     }
@@ -80,7 +131,12 @@ service cloud.firestore {
     // Votos. Id = "{year}_{categoryId}_{uid}" ⇒ un voto por usuario, categoría y año.
     // Escribir exige cuenta aprobada (o admin). No hay comentarios: esta es la escritura de usuario.
     match /votes/{voteId} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      function ownVote() {
+        return signedIn() && voteId.matches('.*_' + request.auth.uid);
+      }
+      // El alta lee el doc antes de crearlo: si no existe, resource es null.
+      allow get: if ownVote() && (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if isApproved()
         && request.resource.data.uid == request.auth.uid
         && voteId == string(request.resource.data.year) + '_' + request.resource.data.categoryId + '_' + request.auth.uid
@@ -90,20 +146,32 @@ service cloud.firestore {
       allow update, delete: if false; // el voto es definitivo
     }
 
-    // Conteos agregados públicos. Id = "{year}_{categoryId}". Solo +1 al nominado votado
-    // y solo dentro de la misma transacción que crea el voto del usuario aprobado.
+    // Conteos. El mapa viejo de tallies/{id}.counts se puede leer solo con la categoría cerrada.
+    // Los votos nuevos suman en tallies/{id}/counts/{nominado} sin leer el total, para que siga secreto mientras open == true.
     match /tallies/{tallyId} {
+      function categoryClosed() {
+        return get(/databases/$(database)/documents/categories/$(tallyId)).data.open == false;
+      }
       function myVote() { return votePath(tallyId + '_' + request.auth.uid); }
       function newVoteNominee() { return getAfter(myVote()).data.nominee; }
       function votingNow() { return isApproved() && !exists(myVote()) && existsAfter(myVote()); }
-      allow read: if true;
-      allow create: if votingNow()
-        && request.resource.data.counts.keys().hasOnly([newVoteNominee()])
-        && request.resource.data.counts[newVoteNominee()] == 1;
-      allow update: if votingNow()
-        && request.resource.data.counts.diff(resource.data.counts).affectedKeys().hasOnly([newVoteNominee()])
-        && request.resource.data.counts[newVoteNominee()] == resource.data.counts.get(newVoteNominee(), 0) + 1;
-      allow delete: if false;
+
+      allow get: if categoryClosed();
+      allow list: if false;
+      allow create, update, delete: if false;
+
+      match /counts/{nominee} {
+        allow get, list: if categoryClosed();
+        allow create: if votingNow()
+          && nominee == newVoteNominee()
+          && request.resource.data.keys().hasOnly(['n'])
+          && request.resource.data.n == 1;
+        allow update: if votingNow()
+          && nominee == newVoteNominee()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n'])
+          && request.resource.data.n == resource.data.n + 1;
+        allow delete: if false;
+      }
     }
 
     // Posts: lectura pública, solo admins escriben. contestYear opcional liga el post a un año de premios.

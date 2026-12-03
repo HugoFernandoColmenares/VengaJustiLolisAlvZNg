@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { CHARACTERS, FACTIONS } from '../core/data/lore.data';
+import { CHARACTERS, FACTIONS } from './lore.data';
 
 @Component({
   selector: 'app-characters',

@@ -1,4 +1,4 @@
-import { AwardCategoryResult, OpinionBlock } from '../backend/models';
+import { AwardCategoryResult, OpinionBlock } from '../core/backend/models';
 
 /**
  * Resultados oficiales de los Premios VJL 2025 (migrados del sitio original).

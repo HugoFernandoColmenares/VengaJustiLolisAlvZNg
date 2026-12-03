@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, runTransaction, increment } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 
 const PROJECT = 'demo-vengajusti';
@@ -103,12 +103,35 @@ describe('users', () => {
 });
 
 describe('votos', () => {
-  it('una cuenta aprobada vota una vez y suma el conteo', async () => {
+  it('una cuenta aprobada vota una vez y el conteo sigue oculto hasta cerrar', async () => {
     const db = testEnv.authenticatedContext('aprobada', { email: 'aprobada@example.com' }).firestore();
+    const missing = await getDoc(doc(db, 'votes/2026_miembro-del-ano_aprobada'));
+    expect(missing.exists()).toBe(false);
     await assertSucceeds(cast(db, 'aprobada', 'Ana'));
     await assertFails(cast(db, 'aprobada', 'Bob'));
-    const tally = await getDoc(doc(db, 'tallies/2026_miembro-del-ano'));
-    expect(tally.data()?.['counts']).toEqual({ Ana: 1 });
+    const anon = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anon, 'tallies/2026_miembro-del-ano/counts/Ana')));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), `categories/${CATEGORY}`), { open: false });
+    });
+    const tally = await getDoc(doc(anon, 'tallies/2026_miembro-del-ano/counts/Ana'));
+    expect(tally.data()?.['n']).toBe(1);
+  });
+
+  it('dos votos suman en el mismo nominado', async () => {
+    const first = testEnv.authenticatedContext('aprobada', { email: 'aprobada@example.com' }).firestore();
+    await assertSucceeds(cast(first, 'aprobada', 'Ana'));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'users/otra'), profile('otra@example.com', 'Otra', 'approved'));
+    });
+    const second = testEnv.authenticatedContext('otra', { email: 'otra@example.com' }).firestore();
+    await assertSucceeds(cast(second, 'otra', 'Ana'));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), `categories/${CATEGORY}`), { open: false });
+    });
+    const anon = testEnv.unauthenticatedContext().firestore();
+    const tally = await getDoc(doc(anon, 'tallies/2026_miembro-del-ano/counts/Ana'));
+    expect(tally.data()?.['n']).toBe(2);
   });
 
   it('pendiente, rechazada y anónima no votan; un admin sin users/{uid} sí', async () => {
@@ -143,6 +166,35 @@ describe('votos', () => {
     await assertFails(setDoc(doc(db, 'tallies/2026_miembro-del-ano'), { counts: { Ana: 1 } }));
     const anon = testEnv.unauthenticatedContext().firestore();
     await assertSucceeds(getDoc(doc(anon, 'categories/2026_miembro-del-ano')));
+  });
+});
+
+describe('categorías', () => {
+  const valid = {
+    year: 2026,
+    slug: 'otra',
+    title: 'Otra',
+    description: 'demo',
+    nominees: ['Feith Noir', 'Ralex'],
+    open: true,
+    order: 2,
+  };
+
+  it('exige nominados legales, orden entero, abierta booleana e imagen del bucket', async () => {
+    const admin = testEnv.authenticatedContext('admin1', { email: 'admin@example.com' }).firestore();
+    await assertSucceeds(setDoc(doc(admin, 'categories/2026_otra'), valid));
+    await assertSucceeds(setDoc(doc(admin, 'categories/2026_img'), {
+      ...valid,
+      slug: 'img',
+      image: 'https://ebhxbmtmrayolmlkdsom.supabase.co/storage/v1/object/public/vengajusti/categories/a.webp',
+    }));
+    await assertFails(setDoc(doc(admin, 'categories/2026_punto'), { ...valid, slug: 'punto', nominees: ['Dra. Arándanos'] }));
+    await assertFails(setDoc(doc(admin, 'categories/2026_barra'), { ...valid, slug: 'barra', nominees: ['a/b'] }));
+    await assertFails(setDoc(doc(admin, 'categories/2026_orden'), { ...valid, slug: 'orden', order: 1.5 }));
+    await assertFails(setDoc(doc(admin, 'categories/2026_abierta'), { ...valid, slug: 'abierta', open: 'sí' }));
+    await assertFails(setDoc(doc(admin, 'categories/2026_foto'), { ...valid, slug: 'foto', image: 'https://cdn.example/a.webp' }));
+    const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+    await assertFails(setDoc(doc(alice, 'categories/2026_ajena'), { ...valid, slug: 'ajena' }));
   });
 });
 
@@ -185,12 +237,9 @@ function cast(db: Firestore, uid: string, nominee: string) {
   const year = 2026;
   const categoryId = 'miembro-del-ano';
   const voteRef = doc(db, 'votes', `${year}_${categoryId}_${uid}`);
-  const tallyRef = doc(db, 'tallies', `${year}_${categoryId}`);
+  const countRef = doc(db, 'tallies', `${year}_${categoryId}`, 'counts', nominee);
   return runTransaction(db, async tx => {
-    const tally = await tx.get(tallyRef);
-    const counts = (tally.data()?.['counts'] ?? {}) as Record<string, number>;
     tx.set(voteRef, { year, categoryId, uid, nominee, createdAt: 1_700_000_000_000 });
-    if (!tally.exists()) tx.set(tallyRef, { year, categoryId, counts: { [nominee]: 1 } });
-    else tx.set(tallyRef, { year, categoryId, counts: { ...counts, [nominee]: (counts[nominee] ?? 0) + 1 } });
+    tx.set(countRef, { n: increment(1) }, { merge: true });
   });
 }

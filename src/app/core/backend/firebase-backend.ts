@@ -1,46 +1,65 @@
 import { signal } from '@angular/core';
 import { FirebaseApp, initializeApp } from 'firebase/app';
-import { Auth, GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { Auth, GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
-  DocumentData, Firestore, addDoc, collection, doc, getDoc, getDocs, getFirestore, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where,
+  DocumentData, Firestore, addDoc, collection, doc, getDoc, getDocs, getFirestore, increment, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
-import { AlreadyVotedError, Backend, PendingAccountError, canParticipate, contestPostId, voteId } from './backend';
-import { AccountStatus, AppUser, Category, Post, UserAccount, VoteResult } from './models';
-import { slug } from './local-backend';
+import {
+  AlreadyVotedError, PendingAccountError, canParticipate, categoryImageProblem, categoryWriteProblem, contestPostId, postProblem, slug, tallyFrom, voteId,
+} from '../../awards/domain';
+import { Backend } from './backend';
+import { AccountStatus, AppUser, Category, NomineeImage, Post, UserAccount, VoteResult } from './models';
 
 type FirebaseConfig = Record<string, string>;
 
 /**
  * Backend real: Firebase Auth (Google) + Firestore. Plan Spark (gratis).
  * Colecciones: users, categories, votes, tallies, posts, admins. Ver firestore.rules.
+ * El conteo nuevo vive en `tallies/{id}/counts/{nominado}` para poder sumar sin leer el total mientras la categoría sigue abierta.
+ * El mapa viejo de `tallies/{id}.counts`, si existe, se suma al cerrar.
  */
 export class FirebaseBackend implements Backend {
   readonly kind = 'firebase' as const;
   readonly user = signal<AppUser | null>(null);
+  readonly ready = signal(false);
+  private readonly readyPromise: Promise<void>;
+  private markReady!: () => void;
   private app: FirebaseApp;
   private auth: Auth;
   private db: Firestore;
 
   constructor(config: FirebaseConfig) {
+    this.readyPromise = new Promise(resolve => { this.markReady = resolve; });
     this.app = initializeApp(config);
     this.auth = getAuth(this.app);
     this.db = getFirestore(this.app);
-    onAuthStateChanged(this.auth, async u => {
-      if (!u) return this.user.set(null);
-      const admin = await getDoc(doc(this.db, 'admins', u.uid)).catch(() => null);
-      const isAdmin = !!admin?.exists();
-      const account = await this.ensureAccount(u.uid, u.email ?? null, u.displayName ?? 'Sin nombre', u.photoURL ?? null);
-      this.user.set({
-        uid: u.uid,
-        displayName: account.displayName,
-        email: account.email,
-        photoURL: account.photoURL,
-        isAdmin,
-        status: isAdmin ? 'approved' : account.status,
-      });
+    onAuthStateChanged(this.auth, async account => {
+      try {
+        if (!account) {
+          this.user.set(null);
+          return;
+        }
+        const admin = await getDoc(doc(this.db, 'admins', account.uid)).catch(() => null);
+        const isAdmin = !!admin?.exists();
+        const profile = await this.ensureAccount(account);
+        this.user.set({
+          uid: account.uid,
+          displayName: profile.displayName,
+          email: profile.email,
+          photoURL: profile.photoURL,
+          isAdmin,
+          status: isAdmin ? 'approved' : profile.status,
+        });
+      } finally {
+        if (!this.ready()) {
+          this.ready.set(true);
+          this.markReady();
+        }
+      }
     });
   }
 
+  whenReady() { return this.readyPromise; }
   async signIn() { await signInWithPopup(this.auth, new GoogleAuthProvider()); }
   async signOut() { await signOut(this.auth); }
   async getIdToken(forceRefresh = false) {
@@ -50,13 +69,20 @@ export class FirebaseBackend implements Backend {
   }
 
   async listCategories(year: number) {
-    const s = await getDocs(query(collection(this.db, 'categories'), where('year', '==', year)));
-    return s.docs.map(d => ({ ...(d.data() as Omit<Category, 'id'>), id: d.data()['slug'] ?? d.id })).sort((a, b) => a.order - b.order);
+    const snap = await getDocs(query(collection(this.db, 'categories'), where('year', '==', year)));
+    return snap.docs.map(item => asCategory(item.id, item.data())).sort((a, b) => a.order - b.order);
   }
   async saveCategory(c: Omit<Category, 'id'> & { id?: string }) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    const nominees = c.nominees.map(name => name.trim()).filter(Boolean);
+    const problem = categoryWriteProblem({ ...c, nominees });
+    if (problem) throw new Error(problem);
+    for (const item of c.nomineeImages ?? []) {
+      if (categoryImageProblem(item.image)) throw new Error('La foto de un nominado tiene que ser un enlace https del almacenamiento del grupo.');
+    }
     const id = c.id || slug(c.title);
-    // id de documento = `${year}_${slug}` para que la misma categoría exista en varios años.
-    await setDoc(doc(this.db, 'categories', `${c.year}_${id}`), { ...c, slug: id, id: null });
+    const { id: _ignored, ...fields } = c;
+    await setDoc(doc(this.db, 'categories', `${c.year}_${id}`), { ...fields, nominees, slug: id });
   }
   async setCategoryOpen(year: number, id: string, open: boolean) {
     if (!this.user()?.isAdmin) throw new Error('Solo admins.');
@@ -64,42 +90,58 @@ export class FirebaseBackend implements Backend {
   }
 
   async myVotes(year: number) {
-    const u = this.user(); if (!u) return {};
-    const s = await getDocs(query(collection(this.db, 'votes'), where('uid', '==', u.uid), where('year', '==', year)));
-    return Object.fromEntries(s.docs.map(d => [d.data()['categoryId'], d.data()['nominee']]));
+    const current = this.user();
+    if (!current) return {};
+    const snap = await getDocs(query(collection(this.db, 'votes'), where('uid', '==', current.uid), where('year', '==', year)));
+    const mine: Record<string, string> = {};
+    snap.docs.forEach(item => {
+      const choice = asChoice(item.data());
+      if (choice) mine[choice.categoryId] = choice.nominee;
+    });
+    return mine;
   }
 
-  /** Crea el voto y suma el contador agregado en una transacción. Las reglas impiden duplicados. */
+  /** Crea el voto y suma 1 en el conteo del nominado, sin leer el total. */
   async castVote(year: number, categoryId: string, nominee: string) {
-    const u = this.user();
-    if (!u) throw new Error('Inicia sesión primero.');
-    if (!canParticipate(u)) throw new PendingAccountError();
-    const vRef = doc(this.db, 'votes', voteId(year, categoryId, u.uid));
-    const tRef = doc(this.db, 'tallies', `${year}_${categoryId}`);
+    const current = this.user();
+    if (!current) throw new Error('Inicia sesión primero.');
+    if (!canParticipate(current)) throw new PendingAccountError();
+    const tallyId = `${year}_${categoryId}`;
+    const voteRef = doc(this.db, 'votes', voteId(year, categoryId, current.uid));
+    const countRef = doc(this.db, 'tallies', tallyId, 'counts', nominee);
     await runTransaction(this.db, async tx => {
-      if ((await tx.get(vRef)).exists()) throw new AlreadyVotedError();
-      const t = await tx.get(tRef);
-      const counts = (t.data()?.['counts'] ?? {}) as Record<string, number>;
-      tx.set(vRef, { year, categoryId, uid: u.uid, nominee, createdAt: serverTimestamp() });
-      tx.set(tRef, { year, categoryId, counts: { ...counts, [nominee]: (counts[nominee] ?? 0) + 1 } });
+      if ((await tx.get(voteRef)).exists()) throw new AlreadyVotedError();
+      tx.set(voteRef, { year, categoryId, uid: current.uid, nominee, createdAt: serverTimestamp() });
+      tx.set(countRef, { n: increment(1) }, { merge: true });
     });
   }
   async tally(year: number, categoryId: string): Promise<VoteResult[]> {
-    const t = await getDoc(doc(this.db, 'tallies', `${year}_${categoryId}`));
-    const counts = (t.data()?.['counts'] ?? {}) as Record<string, number>;
-    return Object.entries(counts).map(([name, votes]) => ({ name, votes })).sort((a, b) => b.votes - a.votes);
+    const tallyId = `${year}_${categoryId}`;
+    const category = await getDoc(doc(this.db, 'categories', tallyId));
+    const nominees = category.exists() ? stringList(category.data()['nominees']) : [];
+    const legacy = await getDoc(doc(this.db, 'tallies', tallyId));
+    const counts = numberMap(legacy.data()?.['counts']);
+    const parts = await getDocs(collection(this.db, 'tallies', tallyId, 'counts'));
+    parts.forEach(part => {
+      const extra = part.data()['n'];
+      if (typeof extra === 'number') counts[part.id] = (counts[part.id] ?? 0) + extra;
+    });
+    return tallyFrom(nominees, counts);
   }
 
   async listPosts() {
-    const s = await getDocs(query(collection(this.db, 'posts'), orderBy('createdAt', 'desc')));
-    return s.docs.map(d => ({ ...(d.data() as Omit<Post, 'id'>), id: d.id }));
+    const snap = await getDocs(query(collection(this.db, 'posts'), orderBy('createdAt', 'desc')));
+    return snap.docs.map(item => asPost(item.id, item.data()));
   }
   async getPost(id: string) {
-    const d = await getDoc(doc(this.db, 'posts', id));
-    return d.exists() ? ({ ...(d.data() as Omit<Post, 'id'>), id: d.id }) : null;
+    const snap = await getDoc(doc(this.db, 'posts', id));
+    return snap.exists() ? asPost(snap.id, snap.data()) : null;
   }
   async createPost(p: { title: string; body: string; tags: string[]; image?: string | null; contestYear?: number | null }) {
-    const u = this.user(); if (!u?.isAdmin) throw new Error('Solo admins.');
+    const current = this.user();
+    if (!current?.isAdmin) throw new Error('Solo admins.');
+    const problem = postProblem(p);
+    if (problem) throw new Error(problem);
     const { image, contestYear, ...rest } = p;
     if (contestYear != null) {
       if (!Number.isInteger(contestYear) || contestYear < 2000 || contestYear > 2100) throw new Error('Año de premios inválido.');
@@ -111,24 +153,24 @@ export class FirebaseBackend implements Backend {
       await setDoc(ref, {
         ...rest,
         contestYear,
-        authorUid: typeof prevData?.['authorUid'] === 'string' ? prevData['authorUid'] : u.uid,
-        authorName: typeof prevData?.['authorName'] === 'string' ? prevData['authorName'] : u.displayName,
+        authorUid: typeof prevData?.['authorUid'] === 'string' ? prevData['authorUid'] : current.uid,
+        authorName: typeof prevData?.['authorName'] === 'string' ? prevData['authorName'] : current.displayName,
         createdAt: typeof prevData?.['createdAt'] === 'number' ? prevData['createdAt'] : Date.now(),
         ...(image ? { image } : prevImage ? { image: prevImage } : {}),
       });
       return id;
     }
-    const r = await addDoc(collection(this.db, 'posts'), {
-      ...rest, authorUid: u.uid, authorName: u.displayName, createdAt: Date.now(),
+    const created = await addDoc(collection(this.db, 'posts'), {
+      ...rest, authorUid: current.uid, authorName: current.displayName, createdAt: Date.now(),
       ...(image ? { image } : {}),
     });
-    return r.id;
+    return created.id;
   }
 
   async listUsers() {
     if (!this.user()?.isAdmin) throw new Error('Solo admins.');
-    const s = await getDocs(collection(this.db, 'users'));
-    return s.docs.map(d => asAccount(d.id, d.data())).sort((a, b) => a.displayName.localeCompare(b.displayName, 'es'));
+    const snap = await getDocs(collection(this.db, 'users'));
+    return snap.docs.map(item => asAccount(item.id, item.data())).sort((a, b) => a.displayName.localeCompare(b.displayName, 'es'));
   }
   async setUserStatus(uid: string, status: AccountStatus) {
     const me = this.user();
@@ -138,35 +180,33 @@ export class FirebaseBackend implements Backend {
       approvedAt: status === 'approved' ? Date.now() : null,
       approvedBy: status === 'pending' ? null : me.uid,
     });
-    if (me.uid === uid) {
-      this.user.set({ ...me, status: 'approved' });
-    }
+    if (me.uid === uid) this.user.set({ ...me, status: 'approved' });
   }
 
   /**
    * Crea `users/{uid}` en `pending` si no existe. Si las reglas todavía no están
    * publicadas, la escritura falla y la sesión queda pendiente (los admins siguen aprobados).
    */
-  private async ensureAccount(uid: string, email: string | null, displayName: string, photoURL: string | null): Promise<UserAccount> {
+  private async ensureAccount(account: User): Promise<UserAccount> {
     const draft: UserAccount = {
-      uid,
-      email,
-      displayName: displayName.slice(0, 80) || 'Sin nombre',
-      photoURL,
+      uid: account.uid,
+      email: account.email ?? null,
+      displayName: (account.displayName ?? 'Sin nombre').slice(0, 80) || 'Sin nombre',
+      photoURL: account.photoURL ?? null,
       status: 'pending',
       createdAt: Date.now(),
       approvedAt: null,
       approvedBy: null,
     };
-    const ref = doc(this.db, 'users', uid);
+    const ref = doc(this.db, 'users', account.uid);
     try {
       const snap = await getDoc(ref);
       if (!snap.exists()) {
         try { await setDoc(ref, accountData(draft)); } catch { /* carrera o reglas aún no publicadas */ }
         const again = await getDoc(ref);
-        return again.exists() ? asAccount(uid, again.data()) : draft;
+        return again.exists() ? asAccount(account.uid, again.data()) : draft;
       }
-      return asAccount(uid, snap.data());
+      return asAccount(account.uid, snap.data());
     } catch {
       return draft;
     }
@@ -197,4 +237,66 @@ function asAccount(uid: string, data: DocumentData): UserAccount {
     approvedAt: typeof data['approvedAt'] === 'number' ? data['approvedAt'] : null,
     approvedBy: typeof data['approvedBy'] === 'string' ? data['approvedBy'] : null,
   };
+}
+
+function asCategory(docId: string, data: DocumentData): Category {
+  const id = typeof data['slug'] === 'string' && data['slug'] ? data['slug'] : docId;
+  const nomineeImages = asNomineeImages(data['nomineeImages']);
+  return {
+    id,
+    year: typeof data['year'] === 'number' ? data['year'] : 0,
+    title: typeof data['title'] === 'string' ? data['title'] : id,
+    description: typeof data['description'] === 'string' ? data['description'] : '',
+    nominees: stringList(data['nominees']),
+    open: data['open'] === true,
+    order: typeof data['order'] === 'number' ? data['order'] : 0,
+    image: typeof data['image'] === 'string' ? data['image'] : null,
+    ...(nomineeImages.length ? { nomineeImages } : {}),
+  };
+}
+
+function asPost(id: string, data: DocumentData): Post {
+  const tags = stringList(data['tags']);
+  return {
+    id,
+    title: typeof data['title'] === 'string' ? data['title'] : 'Sin título',
+    body: typeof data['body'] === 'string' ? data['body'] : '',
+    authorUid: typeof data['authorUid'] === 'string' ? data['authorUid'] : '',
+    authorName: typeof data['authorName'] === 'string' ? data['authorName'] : 'VengaJusti',
+    createdAt: typeof data['createdAt'] === 'number' ? data['createdAt'] : 0,
+    tags,
+    image: typeof data['image'] === 'string' ? data['image'] : null,
+    contestYear: typeof data['contestYear'] === 'number' ? data['contestYear'] : null,
+  };
+}
+
+function asChoice(data: DocumentData): { categoryId: string; nominee: string } | null {
+  const categoryId = data['categoryId'];
+  const nominee = data['nominee'];
+  if (typeof categoryId !== 'string' || typeof nominee !== 'string') return null;
+  return { categoryId, nominee };
+}
+
+function asNomineeImages(value: unknown): NomineeImage[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(item => {
+    if (!item || typeof item !== 'object') return [];
+    const record = item as Record<string, unknown>;
+    const name = record['name'];
+    const image = record['image'];
+    return typeof name === 'string' && typeof image === 'string' ? [{ name, image }] : [];
+  });
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+function numberMap(value: unknown): Record<string, number> {
+  if (!value || typeof value !== 'object') return {};
+  const out: Record<string, number> = {};
+  for (const [key, votes] of Object.entries(value)) {
+    if (typeof votes === 'number') out[key] = votes;
+  }
+  return out;
 }

@@ -1,4 +1,4 @@
-import { AlreadyVotedError, fallbackContestPost } from './backend';
+import { AlreadyVotedError, fallbackContestPost } from '../../awards/domain';
 import { LocalBackend } from './local-backend';
 
 /** Día civil en Colombia, sin depender del huso de la máquina que corre el test. */
@@ -81,6 +81,34 @@ describe('LocalBackend', () => {
     expect(names).toContain('Kevin');
     await b.setUserStatus('user-ralex', 'approved');
     expect((await b.listUsers()).find(u => u.uid === 'user-ralex')?.approvedBy).toBe('demo-user');
+  });
+
+  it('rechaza nominados ilegales o repetidos y no muta la fila ya leída', async () => {
+    const b = new LocalBackend();
+    await b.signIn();
+    await expect(b.saveCategory({
+      year: 2026, title: 'Rara', description: '', open: true, order: 1, nominees: ['Dra. Arándanos'],
+    })).rejects.toThrow(/punto/);
+    await expect(b.saveCategory({
+      year: 2026, title: 'Repetida', description: '', open: true, order: 1, nominees: ['Ana', 'Ana'],
+    })).rejects.toThrow(/repetido/);
+    await expect(b.saveCategory({
+      year: 2026, title: 'Foto', description: '', open: true, order: 1, nominees: ['Ana'], image: 'https://cdn.example/a.webp',
+    })).rejects.toThrow(/https/);
+
+    const [cat] = await b.listCategories(2026);
+    const open = cat.open;
+    await b.setCategoryOpen(2026, cat.id, !open);
+    expect(cat.open).toBe(open);
+    expect((await b.listCategories(2026)).find(c => c.id === cat.id)?.open).toBe(!open);
+
+    const kevin = (await b.listUsers()).find(u => u.uid === 'user-kevin');
+    await b.setUserStatus('user-kevin', 'approved');
+    expect(kevin?.status).toBe('pending');
+
+    const closed = await b.tally(2026, 'admin-del-ano');
+    expect(closed.map(row => row.name).sort()).toEqual(['Feith Noir', 'Ralex', 'Rue']);
+    expect(closed.find(row => row.name === 'Rue')?.votes).toBe(0);
   });
 
   it('las fechas de premios caen en el día previsto en Bogotá', async () => {

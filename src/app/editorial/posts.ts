@@ -1,8 +1,9 @@
 import { Component, inject, resource } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { BACKEND } from '../core/backend/backend';
-import { httpsImageUrl } from '../core/data/image-optimize.data';
+import { EDITORIAL } from './editorial.port';
+import { IDENTITY } from '../identity/identity.port';
+import { httpsImageUrl } from '../media/image-optimize.data';
 
 @Component({
   selector: 'app-posts',
@@ -10,7 +11,7 @@ import { httpsImageUrl } from '../core/data/image-optimize.data';
   template: `
     <div class="container page stack">
       <h1 class="page-title">Posts del grupo</h1>
-      @if (backend.user()?.isAdmin) { <p class="center"><a class="btn btn--pink" routerLink="/admin">+ Nuevo post</a></p> }
+      @if (identity.user()?.isAdmin) { <p class="center"><a class="btn btn--pink" routerLink="/admin">+ Nuevo post</a></p> }
       @if (posts.isLoading()) { <p class="notice" role="status">Cargando posts…</p> }
       @if (posts.error()) { <p class="notice notice--error" role="alert">No se pudieron cargar los posts.</p> }
       <ul class="list">
@@ -41,7 +42,8 @@ import { httpsImageUrl } from '../core/data/image-optimize.data';
   `,
 })
 export class PostsPage {
-  protected readonly backend = inject(BACKEND);
-  protected readonly posts = resource({ loader: () => this.backend.listPosts() });
+  protected readonly identity = inject(IDENTITY);
+  private readonly editorial = inject(EDITORIAL);
+  protected readonly posts = resource({ loader: () => this.editorial.listPosts() });
   protected cover(url: string | null | undefined) { return httpsImageUrl(url); }
 }

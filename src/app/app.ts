@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { BACKEND } from './core/backend/backend';
+import { IDENTITY } from './identity/identity.port';
 
 @Component({
   selector: 'app-root',
@@ -21,14 +21,16 @@ import { BACKEND } from './core/backend/backend';
         }
       </nav>
     </header>
-    @if (backend.kind === 'local') {
+    @if (identity.kind === 'local') {
       <p class="demo-bar" role="status">Modo demo: votos y posts se guardan solo en este navegador.</p>
     }
-    @if (backend.user(); as u) {
+    @if (identity.user(); as u) {
       @if (!u.isAdmin && u.status === 'rejected') {
         <p class="pending-bar" role="status">Tu solicitud fue rechazada. Puedes leer; votar sigue bloqueado.</p>
       } @else if (!u.isAdmin && u.status !== 'approved') {
         <p class="pending-bar" role="status">Tu cuenta está pendiente de aprobación. Puedes leer; votar sigue bloqueado.</p>
+      } @else {
+        <p class="session-bar">{{ u.displayName }} <button class="btn" type="button" (click)="identity.signOut()">Cerrar sesión</button></p>
       }
     }
     <main id="contenido" tabindex="-1"><router-outlet /></main>
@@ -57,7 +59,9 @@ import { BACKEND } from './core/backend/backend';
       .menu-toggle { display: none; }
       .nav { display: flex; flex-direction: row; position: static; padding: 0; background: none; border: 0; }
     }
-    .demo-bar, .pending-bar { margin: 0; line-height: 1.2; text-align: center; font-family: var(--f-retro); font-size: 1.8rem; padding: .4rem 1rem; overflow-wrap: anywhere; }
+    .demo-bar, .pending-bar, .session-bar { margin: 0; line-height: 1.2; text-align: center; font-family: var(--f-retro); font-size: 1.8rem; padding: .4rem 1rem; overflow-wrap: anywhere; }
+    .session-bar { display: flex; gap: 1rem; justify-content: center; align-items: center; flex-wrap: wrap; background: #fff; border-bottom: var(--bw) solid #000; }
+    .session-bar .btn { min-height: 3.6rem; font-size: 1.6rem; }
     .demo-bar { background: #000; color: var(--c-yellow); }
     .pending-bar { background: var(--c-pink); color: #000; }
     main { display: block; min-height: 60vh; outline: none; }
@@ -73,7 +77,7 @@ import { BACKEND } from './core/backend/backend';
   `,
 })
 export class App {
-  protected readonly backend = inject(BACKEND);
+  protected readonly identity = inject(IDENTITY);
   protected readonly menuOpen = signal(false);
   /** Con `<base href>` un enlace "#id" navegaría a la portada; enfocamos el <main> a mano. */
   protected skipToContent(ev: Event) {

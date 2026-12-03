@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from '../core/data/lore.data';
+import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data';
 
 @Component({
   selector: 'app-lore',

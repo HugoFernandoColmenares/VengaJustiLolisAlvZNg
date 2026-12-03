@@ -1,6 +1,6 @@
 import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
-import { ImageFolder, httpsImageUrl } from '../core/data/image-optimize.data';
-import { ImageUploadError, ImageUploadService } from '../core/services/media/image-upload.service';
+import { ImageFolder, httpsImageUrl } from './image-optimize.data';
+import { ImageUploadError, ImageUploadService } from './image-upload.service';
 
 /** Campo de subida con vista previa. En modo demo el input queda deshabilitado. */
 @Component({
@@ -53,9 +53,9 @@ export class ImageField {
   }
 
   protected async onFile(ev: Event) {
-    const input = ev.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
+    const input = ev.target instanceof HTMLInputElement ? ev.target : null;
+    const file = input?.files?.[0];
+    if (input) input.value = '';
     if (!file || !this.uploads.enabled) return;
     this.error.set('');
     const local = URL.createObjectURL(file);

@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import {
   IMAGE_OPTIMIZE_PRESETS, ImageOptimizePresetId, OptimizedImage, fitWithin, webpFileName,
-} from '../../data/image-optimize.data';
+} from './image-optimize.data';
 
 /**
  * Pasa la imagen por canvas y la entrega en WebP.

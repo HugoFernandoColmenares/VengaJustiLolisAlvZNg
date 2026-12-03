@@ -1,0 +1,114 @@
+import { AppUser, Post, VoteResult } from '../core/backend/models';
+
+/** Mediodía UTC: el día del calendario se conserva en America/Bogota (UTC−5). */
+export function calendarNoonUtc(year: number, monthIndex: number, day: number): number {
+  return Date.UTC(year, monthIndex, day, 12);
+}
+
+export const voteId = (year: number, categoryId: string, uid: string) => `${year}_${categoryId}_${uid}`;
+
+export const contestPostId = (year: number) => `premios-${year}`;
+
+export function contestYearFromId(id: string): number | null {
+  const match = /^premios-(\d{4})$/.exec(id);
+  if (!match?.[1]) return null;
+  const year = Number(match[1]);
+  return year >= 2000 && year <= 2100 ? year : null;
+}
+
+/** Admin o status `approved`. Pendiente y rechazada no votan. */
+export function canParticipate(user: AppUser | null | undefined): boolean {
+  return !!user && (user.isAdmin || user.status === 'approved');
+}
+
+export const slug = (title: string) => title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+export const NOMINEE_LIMIT = 30;
+export const NOMINEE_NAME_LIMIT = 80;
+export const POST_TITLE_LIMIT = 140;
+export const POST_BODY_LIMIT = 20_000;
+
+/** Mismo prefijo público que la Edge Function. Un punto en el nombre rompe la clave del conteo. */
+export const CATEGORY_IMAGE_PREFIX = 'https://ebhxbmtmrayolmlkdsom.supabase.co/storage/v1/object/public/vengajusti/';
+
+const NOMINEE_ILLEGAL = /[./[\]*~]/;
+
+export function fallbackContestPost(id: string, year: number): Post {
+  const historical = year === 2025;
+  return {
+    id,
+    title: `Premios VengaJusti ${year}`,
+    body: historical
+      ? 'Resultados oficiales de los Premios VJL 2025. Un admin puede publicar este post para sumar una presentación.'
+      : 'Categorías y nominados de este año. Mientras la votación esté abierta se vota aquí; al cerrarla, quedan los resultados. Un admin puede publicar el texto oficial de este post.',
+    authorUid: 'sistema',
+    authorName: 'VengaJusti',
+    createdAt: calendarNoonUtc(year, 0, 1),
+    tags: ['premios'],
+    contestYear: year,
+  };
+}
+
+export function nomineeProblem(names: readonly string[]): string | null {
+  if (names.length === 0) return 'Escribe al menos un nominado, uno por línea.';
+  if (names.length > NOMINEE_LIMIT) return `Máximo ${NOMINEE_LIMIT} nominados.`;
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (name.length > NOMINEE_NAME_LIMIT) return `Cada nominado puede tener hasta ${NOMINEE_NAME_LIMIT} caracteres.`;
+    if (NOMINEE_ILLEGAL.test(name)) return 'Un nominado no puede incluir punto, barra, asterisco, corchetes ni virgulilla.';
+    if (seen.has(name)) return `«${name}» está repetido. Cada nominado va una sola vez.`;
+    seen.add(name);
+  }
+  return null;
+}
+
+export function categoryImageProblem(image: string | null | undefined): string | null {
+  if (image == null || image === '') return null;
+  if (!image.startsWith(CATEGORY_IMAGE_PREFIX)) return 'La portada tiene que ser un enlace https del almacenamiento del grupo.';
+  return null;
+}
+
+export function categoryWriteProblem(input: {
+  title: string;
+  nominees: readonly string[];
+  open: boolean;
+  order: number;
+  image?: string | null;
+}): string | null {
+  if (!input.title.trim()) return 'La categoría necesita un título.';
+  if (typeof input.open !== 'boolean') return 'La votación tiene que estar abierta o cerrada.';
+  if (!Number.isInteger(input.order)) return 'El orden tiene que ser un número entero.';
+  return nomineeProblem(input.nominees) ?? categoryImageProblem(input.image);
+}
+
+export function postProblem(input: { title: string; body: string }): string | null {
+  const title = input.title.trim();
+  if (!title) return 'El post necesita un título.';
+  if (title.length > POST_TITLE_LIMIT) return `El título puede tener hasta ${POST_TITLE_LIMIT} caracteres.`;
+  if (!input.body.trim()) return 'El post necesita contenido.';
+  if (input.body.length > POST_BODY_LIMIT) return 'El contenido puede tener hasta 20 000 caracteres.';
+  return null;
+}
+
+/** Todos los nominados entran, también con cero votos. Los nombres que solo están en el conteo se suman al final. */
+export function tallyFrom(nominees: readonly string[], counts: Readonly<Record<string, number>>): VoteResult[] {
+  const names = [...nominees];
+  for (const name of Object.keys(counts)) {
+    if (!names.includes(name)) names.push(name);
+  }
+  return names
+    .map(name => ({ name, votes: counts[name] ?? 0 }))
+    .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name, 'es'));
+}
+
+export function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export class AlreadyVotedError extends Error {
+  constructor() { super('Ya votaste en esta categoría este año.'); }
+}
+
+export class PendingAccountError extends Error {
+  constructor() { super('Tu cuenta está pendiente de aprobación.'); }
+}

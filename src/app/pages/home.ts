@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { GAME_STATUS, INTRO_2025, INTRO_QUOTE, TAGLINE } from '../core/data/lore.data';
-import { AWARDS_2025 } from '../core/data/awards-2025.data';
+import { AWARDS_2025 } from '../awards/awards-2025.data';
+import { GAME_STATUS, INTRO_2025, INTRO_QUOTE, TAGLINE } from '../lore/lore.data';
 import { environment } from '../../environments/environment';
 
 @Component({

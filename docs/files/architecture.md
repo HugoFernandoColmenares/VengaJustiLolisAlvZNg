@@ -44,43 +44,33 @@ Document titles are static strings on the route. Every post, including a missing
 ```
 src/app/
   app.ts, app.routes.ts, app.config.ts
-  pages/                 one file per screen: home, posts, post-detail, awards-2025,
-                         lore, characters, admin, not-found
-  shared/                bar-chart, image-field, pending-account, year-contest
-  core/backend/          Backend interface, models, Firebase and local implementations
-  core/data/             lore.data.ts, awards-2025.data.ts, image-optimize.data.ts
-  core/services/media/   canvas optimize + Edge Function client
+  identity/              session port, pending-account, account roster, admin guard
+  awards/                domain helpers, ballot, archive 2025, chart, winner slab, category form
+  editorial/             posts, post detail, post form
+  lore/                  lore page, cast page, lore.data.ts
+  media/                 image field, optimize, upload client
+  pages/                 home, admin shell, not-found
+  core/backend/          Backend intersection, models, Firebase and local implementations
 src/environments/environment.ts
 firestore.rules, firestore.indexes.json, firebase.json
 supabase/functions/vengajusti-upload/
 ```
 
-There is no feature folder per domain. Pages, templates, and styles sit in one file each. `admin.ts` owns account approval, post creation, and category editing. `shared/year-contest.ts` is the voting workflow, not a cross-cutting widget.
-
-### What `shared/` is doing today
-
-| File | Actual responsibility | Belongs in `shared/`? |
-|---|---|---|
-| `bar-chart.ts` | Accessible bar list bound to `VoteResult` | No. It is an awards presentation component |
-| `year-contest.ts` | Login, eligibility, ballot, tallies | No. It is the voting use case |
-| `pending-account.ts` | Copy and sign-out for a blocked voter | No. It is identity UI |
-| `image-field.ts` | Admin upload field | Borderline. Media UI used only by admin |
-
-`core/` mixes three things: the persistence port (`backend/`), static canon (`data/lore.data.ts`, `data/awards-2025.data.ts`), and image policy (`data/image-optimize.data.ts`, `services/media/`). Domain rules such as `canParticipate`, `voteId`, and `contestYearFromId` live on the backend port rather than in a domain module.
+`shared/` no longer holds domain UI. The admin route only chooses the signed-out card, the non-admin refusal, or the three job components.
 
 ## Bounded contexts that the code implies
 
 The code does not name contexts. The behavior separates into five:
 
 1. **Identity.** Google or demo sign-in, `users/{uid}` with `pending | approved | rejected`, and `admins/{uid}` which is console-managed and always treated as approved. Demo adds `signInPending()`, hardcoded to the Kevin account.
-2. **Awards.** A year has categories, nominees, one vote per user per category, and a public tally document. 2025 does not use this model. It is a hardcoded `AwardCategoryResult[]` in `awards-2025.data.ts`, rendered by `Awards2025Page` whenever `contestYear === 2025`.
+2. **Awards.** A year has categories, nominees, one vote per user per category, and a tally. New votes increment `tallies/{id}/counts/{nominee}` without reading the total. That total is readable only after the category closes. 2025 stays an archive in `awards/`: `YearContest` renders `Awards2025Page` when that year has no live categories, and the home winners read the same `AWARDS_2025` list.
 3. **Editorial.** Posts. A contest post is a post whose id is `premios-{year}` and whose `contestYear` is set. Creating that post replaces the previous body for that year. There is no edit or delete UI.
 4. **Lore.** Immutable copy and cast in `lore.data.ts`. Not a Firestore collection, on purpose: the Spanish architecture guide treats it as canon, not a CMS.
 5. **Media.** Client optimization, then an Edge Function that checks a Firebase ID token and the `admins/{uid}` document. Demo mode disables the file input because there is no ID token.
 
 ## Domain model
 
-Types in `src/app/core/backend/models.ts` are Firestore-shaped interfaces. They are not aggregates. There are no value objects for year, slug, nominee, or vote id. `voteId()` and `slug()` are functions. `slug()` is exported from `local-backend.ts`, and `firebase-backend.ts` imports it from there.
+Types in `src/app/core/backend/models.ts` are Firestore-shaped interfaces. `voteId()`, `slug()`, `canParticipate()`, and `contestYearFromId()` live in `src/app/awards/domain.ts`. Both backends import that file. The demo backend does not import the Firebase one.
 
 | Collection | Document id | Writers |
 |---|---|---|
@@ -88,47 +78,46 @@ Types in `src/app/core/backend/models.ts` are Firestore-shaped interfaces. They 
 | `users/{uid}` | uid | The user may create only `pending`. An admin may change `status`, `approvedAt`, `approvedBy` |
 | `categories/{year}_{slug}` | year + slug | Admins. The client stores `slug` and `id: null`, then reads `slug` back as `Category.id` |
 | `votes/{year}_{categoryId}_{uid}` | composite | An approved user or admin, once, while the category is open and the nominee is in the list. No update or delete |
-| `tallies/{year}_{categoryId}` | year + category | Same transaction as the vote, increment by one. **Read is public** |
+| `tallies/{year}_{categoryId}` | year + category | Legacy `counts` map, readable only when the category is closed. Clients no longer write it |
+| `tallies/{id}/counts/{nominee}` | nominee name | Same transaction as the vote, `n` increments by one. Readable only when the category is closed |
 | `posts/{id}` | auto id, or `premios-{year}` | Admins. Public read |
 
 `environment.votingYear` (2026) is the only open year the admin UI edits. Historical 2025 results never round-trip through Firestore.
 
-Vote counts in the two backends disagree. `LocalBackend.tally` starts every nominee at zero. `FirebaseBackend.tally` returns only keys present on the `counts` map, so zero-vote nominees disappear in production.
+Both backends build the chart with `tallyFrom`, so every nominee starts at zero. Firebase adds the legacy map and the per-nominee counters.
 
 ## Backend port
 
-`Backend` in `src/app/core/backend/backend.ts` is one interface for sign-in, categories, votes, tallies, posts, and user administration. Both implementations satisfy it. `signInPending` is optional, so the Firebase implementation is not a full substitute for the demo one.
+`Backend` in `src/app/core/backend/backend.ts` is the intersection of three ports: `IDENTITY`, `AWARDS`, and `EDITORIAL`. One Firebase or demo object implements all three. The UI injects only the port it uses. `signInPending` stays optional on the identity port.
 
-`provideBackend()` registers a `BackendHolder` that starts as `LocalBackend`, then `provideAppInitializer` replaces `holder.backend` before the first component injection. The `BACKEND` factory returns whatever object is on the holder at injection time. That works because the initializer finishes first. It is a timing assumption, not a stable binding.
-
-Components inject `BACKEND` and do not import the Firebase SDK. That boundary is real and worth keeping.
+`provideBackend()` registers a `BackendHolder` that starts as `LocalBackend`, then `provideAppInitializer` replaces `holder.backend` before the first component injection. The three tokens read that object. Components do not import the Firebase SDK.
 
 ## Typing posture
 
-`tsconfig.json` enables `noImplicitOverride`, `noPropertyAccessFromIndexSignature`, `noImplicitReturns`, and `noFallthroughCasesInSwitch`. It does **not** enable `strict`, `strictNullChecks`, or `noImplicitAny`.
+`tsconfig.json` enables `strict` (including `strictNullChecks` and `noImplicitAny`) plus `noImplicitOverride`, `noPropertyAccessFromIndexSignature`, `noImplicitReturns`, and `noFallthroughCasesInSwitch`.
 
-`angularCompilerOptions` enables `strictInjectionParameters` and `strictInputAccessModifiers`. It does not enable `strictTemplates` or `strictInputTypes`.
+`angularCompilerOptions` enables `strictTemplates`, `strictInputTypes`, `strictInjectionParameters`, and `strictInputAccessModifiers`.
 
-Templates use `backend.user()!` and `(e as Error)`. Firestore snapshots are cast with `as Omit<Category, 'id'>` and `as Record<string, number>`. A repo-wide search of `src/` finds no explicit `any`. The compiler would still accept new implicit `any` and unchecked nulls.
+Firestore snapshots go through parsers (`asAccount`, `asCategory`, `asPost`) instead of `as` casts of the whole document. Catch clauses are `unknown`.
 
 ## Security posture
 
 `firestore.rules` is the real authorization boundary, and `firestore.rules.spec.ts` covers the important write cases (10 tests): a user cannot self-approve, non-admins cannot write posts or categories, a vote is unique, closed categories and unknown nominees are rejected, and a tally cannot be invented without a vote.
 
-Gaps in those rules, and in the client:
+What Phase 2 closed, and what is still open:
 
-- `tallies` allows `read: if true` while a category is still open.
-- Category writes check that `year` is an int, `title` is a string, and `nominees` is a list. They do not require string nominees, a boolean `open`, an https image, or a name that is a legal Firestore map key. A period in a nominee name (the form accepts `Dra. Arándanos`) is illegal inside a tally map key.
-- Post `update` for an admin has no field checks. Create does.
-- Rules and indexes are **not** deployed by `.github/workflows/deploy.yml` or `ci.yml`. Publishing them is a manual `firebase deploy`. CI runs the rules unit tests, but this machine has no Java runtime, so `npm run test:rules` was not executed during this review.
-- The client admin page is not guarded. A signed-out visitor sees the demo login. A signed-in non-admin sees a refusal. Data writes still depend on the rules.
+- Tally reads require the matching category to be closed. A vote increments `tallies/{id}/counts/{nominee}` and does not read the total.
+- Category writes require string nominees (max 30, 80 characters, no `.` `/` `*` `[` `]` `~`), a boolean `open`, an integer `order`, and an image that is absent or an https URL on the Supabase public prefix. The admin form disables save and explains why.
+- Post `update` for an admin still has no field checks. Create does, and the form sets `maxlength` 20000 on the body.
+- `deploy.yml` publishes rules and indexes on `main` when `FIREBASE_SERVICE_ACCOUNT` is set. Without that secret the job skips and the manual `firebase deploy` remains the production step. This machine has no Java runtime, so `npm run test:rules` was not executed here. CI runs it.
+- `/admin` waits until the session is known. Anonymous visitors see the sign-in card. A signed-in non-admin is sent to `/posts`. Writes still depend on the rules.
 - `FirebaseBackend.setUserStatus` forces the in-memory session to `approved` when an admin updates their own user document, regardless of the status just written. Admins are already treated as approved via `admins/{uid}`, so the UI hides it.
 
 Image upload verifies a Firebase ID token with Google's JWKS and then reads `admins/{uid}` with that token. The function is deployed with JWT verification off because the token is a Firebase token, not a Supabase token. Origins are allow-listed. Object paths are restricted to generated ids. That path is in good shape. It cannot be exercised in demo mode.
 
 ## Build and test
 
-`npm test -- --watch=false` runs 15 tests in four files: local backend (6), upload policy (4), image optimize (3), awards data (2). No component, route, or accessibility test exists.
+`npm test -- --watch=false` covers the local backend, image policy, the 2025 fragment URL, rejected versus pending copy, and the hidden chart while a category is open. `npm run test:rules` covers the tally read and the nominee checks; it needs Java 21.
 
 `npm run build` completes with an initial payload of about 296 kB raw / 84 kB transferred, and the Firebase chunk lazy. No budget error. The production base href is `/VengaJustiLolisAlvZNg/`.
 

@@ -1,5 +1,5 @@
 import { IMAGE_OPTIMIZE_PRESETS, IMAGE_UPLOAD_MAX_BYTES, fitWithin, webpFileName } from './image-optimize.data';
-import { MAX_IMAGE_BYTES } from '../../../../supabase/functions/vengajusti-upload/logic';
+import { MAX_IMAGE_BYTES } from '../../../supabase/functions/vengajusti-upload/logic';
 
 describe('optimización de imágenes', () => {
   const preset = IMAGE_OPTIMIZE_PRESETS.default;

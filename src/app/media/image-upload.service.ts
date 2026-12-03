@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { BACKEND } from '../../backend/backend';
-import { IMAGE_UPLOAD_MAX_BYTES, ImageFolder } from '../../data/image-optimize.data';
-import { environment } from '../../../../environments/environment';
+import { IDENTITY } from '../identity/identity.port';
+import { IMAGE_UPLOAD_MAX_BYTES, ImageFolder } from './image-optimize.data';
+import { environment } from '../../environments/environment';
 import { ImageOptimizeService } from './image-optimize.service';
 
 export class ImageUploadError extends Error {
@@ -17,10 +17,10 @@ interface ErrorBody { error?: string; message?: string }
 @Injectable({ providedIn: 'root' })
 export class ImageUploadService {
   private readonly optimize = inject(ImageOptimizeService);
-  private readonly backend = inject(BACKEND);
+  private readonly identity = inject(IDENTITY);
 
   /** En modo demo no hay token de Firebase ni forma de autorizar la función. */
-  get enabled(): boolean { return this.backend.kind === 'firebase'; }
+  get enabled(): boolean { return this.identity.kind === 'firebase'; }
 
   async upload(file: File, folder: ImageFolder): Promise<string> {
     if (!this.enabled) throw new ImageUploadError(0, 'En modo demo no se pueden subir imágenes.');
@@ -49,7 +49,7 @@ export class ImageUploadService {
 
   private async request<T>(method: 'POST' | 'DELETE', body: BodyInit, contentType?: string): Promise<T> {
     const send = async (forceRefresh: boolean) => {
-      const token = await this.backend.getIdToken(forceRefresh);
+      const token = await this.identity.getIdToken(forceRefresh);
       const headers = new Headers({ authorization: `Bearer ${token}` });
       if (contentType) headers.set('content-type', contentType);
       return fetch(environment.imageUploadUrl, { method, headers, body });

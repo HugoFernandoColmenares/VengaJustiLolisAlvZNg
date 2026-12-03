@@ -1,9 +1,9 @@
-import { IMAGE_FOLDERS } from '../../data/image-optimize.data';
+import { IMAGE_FOLDERS } from './image-optimize.data';
 import {
   ALLOWED_FOLDERS, ALLOWED_ORIGINS, MAX_IMAGE_BYTES, STORAGE_PUBLIC_BASE,
   bearerToken, buildObjectPath, corsHeaders, firestoreAdminUrl, isAllowedOrigin,
   normalizeFolder, publicObjectUrl, resolveObjectPath, sniffImageMime, storageAuthHeaders, validateImage,
-} from '../../../../../supabase/functions/vengajusti-upload/logic';
+} from '../../../supabase/functions/vengajusti-upload/logic';
 
 const UUID = '11111111-1111-4111-8111-111111111111';
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]);

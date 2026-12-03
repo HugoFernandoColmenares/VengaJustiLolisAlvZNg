@@ -1,6 +1,6 @@
 # Improvement plan
 
-Phased work for **VengaJustiLolis Alv Z**. Each item points at a finding in [audit.md](audit.md), except Phase 5, which adds a Google profile and an agent connector. Phase 1 is implemented in the app. Do Phase 2 before more years of awards are added in the admin. Phase 3 stays inside the comic system described in [design.md](design.md). No "impeccable" or other design-skill package is installed here; Phase 3 is the art direction from that document.
+Phased work for **VengaJustiLolis Alv Z**. Each item points at a finding in [audit.md](audit.md), except Phase 5, which adds a Google profile and an agent connector. Phase 1 and Phase 2 are implemented in the app. Do not add more award years in the admin until the rules deploy secret is set, if production should enforce the new tally reads. Phase 3 stays inside the comic system described in [design.md](design.md). No "impeccable" or other design-skill package is installed here; Phase 3 is the art direction from that document.
 
 ## Phase 1 — Quick wins
 
@@ -18,6 +18,8 @@ Small, user-visible fixes. No module move.
 8. **Raise button contrast (M2).** Set `.btn--pink` text to `#000` (the black keyline can go). Set `.pending-bar` text to `#000` as well, or change the fill to `--c-pink-ink` if the text stays white. Re-measure; target at least 4.5:1 at 20 px.
 
 ## Phase 2 — Core fixes, modular structure, and security
+
+Status: implemented.
 
 ### Voting integrity and rules
 

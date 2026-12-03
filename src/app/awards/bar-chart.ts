@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { VoteResult } from '../core/backend/models';
 
+
 const COLORS = ['#FFCC00', '#00BFFF', '#EC4899', '#22C55E', '#CC65FE', '#FF9F40', '#4BC0C0'];
 
 /** Gráfico de barras accesible en HTML/CSS (sustituye a Chart.js: 0 KB extra y legible por lectores de pantalla). */

@@ -1,6 +1,9 @@
 import { InjectionToken, Signal } from '@angular/core';
 import { AccountStatus, AppUser, UserAccount } from '../core/backend/models';
 
+/** Las tres cuentas de prueba que no son el admin. El botón fija el estado, no hereda el de la lista. */
+export type DemoPersona = 'pending' | 'rejected' | 'member';
+
 /** Sesión, alta y lista de cuentas. La UI de identidad inyecta solo esto. */
 export interface IdentityPort {
   readonly kind: 'firebase' | 'local';
@@ -10,7 +13,9 @@ export interface IdentityPort {
   whenReady(): Promise<void>;
   signIn(): Promise<void>;
   signOut(): Promise<void>;
-  /** Solo modo demo: entra como una cuenta pendiente. */
+  /** Solo modo demo: entra como Kevin pendiente, Yohane rechazada o Ralex aprobada. */
+  signInDemo?(who: DemoPersona): Promise<void>;
+  /** Solo modo demo: entra como Kevin, siempre pendiente. */
   signInPending?(): Promise<void>;
   getIdToken(forceRefresh?: boolean): Promise<string>;
   listUsers(): Promise<UserAccount[]>;

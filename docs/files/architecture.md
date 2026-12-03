@@ -62,9 +62,9 @@ supabase/functions/vengajusti-upload/
 
 The code does not name contexts. The behavior separates into five:
 
-1. **Identity.** Google or demo sign-in, `users/{uid}` with `pending | approved | rejected`, and `admins/{uid}` which is console-managed and always treated as approved. Demo adds `signInPending()`, hardcoded to the Kevin account.
+1. **Identity.** Google or demo sign-in, `users/{uid}` with `pending | approved | rejected`, and `admins/{uid}` which is console-managed and always treated as approved. Demo `signInDemo()` signs in Kevin as pending, Yohane as rejected, or Ralex as an approved member. Each button sets that status, so approving Kevin in the roster does not turn the pending button into a voter.
 2. **Awards.** A year has categories, nominees, one vote per user per category, and a tally. New votes increment `tallies/{id}/counts/{nominee}` without reading the total. That total is readable only after the category closes. 2025 stays an archive in `awards/`: `YearContest` renders `Awards2025Page` when that year has no live categories, and the home winners read the same `AWARDS_2025` list.
-3. **Editorial.** Posts. A contest post is a post whose id is `premios-{year}` and whose `contestYear` is set. Creating that post replaces the previous body for that year. There is no edit or delete UI.
+3. **Editorial.** Posts. A contest post is a post whose id is `premios-{year}` and whose `contestYear` is set. Creating that post replaces the previous body for that year. The admin form can also edit a post in place and delete it after a second click. Categories work the same way: edit keeps the id, delete asks again on the row.
 4. **Lore.** Immutable copy and cast in `lore.data.ts`. Not a Firestore collection, on purpose: the Spanish architecture guide treats it as canon, not a CMS.
 5. **Media.** Client optimization, then an Edge Function that checks a Firebase ID token and the `admins/{uid}` document. Demo mode disables the file input because there is no ID token.
 
@@ -88,7 +88,7 @@ Both backends build the chart with `tallyFrom`, so every nominee starts at zero.
 
 ## Backend port
 
-`Backend` in `src/app/core/backend/backend.ts` is the intersection of three ports: `IDENTITY`, `AWARDS`, and `EDITORIAL`. One Firebase or demo object implements all three. The UI injects only the port it uses. `signInPending` stays optional on the identity port.
+`Backend` in `src/app/core/backend/backend.ts` is the intersection of three ports: `IDENTITY`, `AWARDS`, and `EDITORIAL`. One Firebase or demo object implements all three. The UI injects only the port it uses. `signInDemo` and `signInPending` stay optional on the identity port.
 
 `provideBackend()` registers a `BackendHolder` that starts as `LocalBackend`, then `provideAppInitializer` replaces `holder.backend` before the first component injection. The three tokens read that object. Components do not import the Firebase SDK.
 

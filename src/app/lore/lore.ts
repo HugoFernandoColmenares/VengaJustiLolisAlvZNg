@@ -1,5 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
+import { Meta, Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
+import { applyPageMeta, restorePageMeta } from '../shared/page-meta';
 import { InkStamp } from '../shared/ink-stamp';
 import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data';
 
@@ -28,9 +30,9 @@ import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data
         </div>
       </section>
 
-      @for (l of locations; track l.name) {
-        <section class="card tilt-l narrow" aria-labelledby="loc">
-          <h2 id="loc" class="card__head green">¿Dónde ocurre el desastre? — {{ l.name }}</h2>
+      @for (l of locations; track l.id) {
+        <section class="card tilt-l narrow" [attr.aria-labelledby]="l.id">
+          <h2 [id]="l.id" class="card__head green">¿Dónde ocurre el desastre? — {{ l.name }}</h2>
           <div class="card__body">
             @for (p of l.paragraphs; track $index) { <p [innerHTML]="p"></p> }
             <blockquote class="highlight">{{ l.quote }}</blockquote>
@@ -52,6 +54,16 @@ import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data
   `,
 })
 export class LorePage {
+  constructor() {
+    const title = inject(Title);
+    const meta = inject(Meta);
+    applyPageMeta(title, meta, {
+      title: 'La Grieta — Lore de VengaJustiLolis',
+      description: TAGLINE,
+      path: '/lore',
+    });
+    inject(DestroyRef).onDestroy(() => restorePageMeta(title, meta));
+  }
   protected readonly tagline = TAGLINE;
   protected readonly status = GAME_STATUS;
   protected readonly synopsis = SYNOPSIS;

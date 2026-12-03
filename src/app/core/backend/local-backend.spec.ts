@@ -63,6 +63,12 @@ describe('LocalBackend', () => {
     await b.setUserStatus('user-kevin', 'approved');
     await b.signOut();
     await b.signInPending!();
+    expect(b.user()?.status).toBe('pending');
+    await expect(b.castVote(2026, cat.id, cat.nominees[0])).rejects.toThrow(/pendiente/);
+    await b.signInDemo!('rejected');
+    expect(b.user()).toMatchObject({ displayName: 'Yohane', status: 'rejected', isAdmin: false });
+    await b.signInDemo!('member');
+    expect(b.user()).toMatchObject({ displayName: 'Ralex', status: 'approved', isAdmin: false });
     await b.castVote(2026, cat.id, cat.nominees[0]);
     expect((await b.myVotes(2026))[cat.id]).toBe(cat.nominees[0]);
   });
@@ -76,6 +82,13 @@ describe('LocalBackend', () => {
     const again = await b.createPost({ title: 'Actualizado', body: 'nuevo', tags: [], contestYear: 2026 });
     expect(again).toBe(id);
     expect((await b.getPost(id))?.title).toBe('Actualizado');
+    await b.updatePost(id, { title: 'Editado', body: 'cuerpo', tags: ['lore'] });
+    expect((await b.getPost(id))?.body).toBe('cuerpo');
+    const extra = await b.createPost({ title: 'Bitácora', body: 'notas', tags: [] });
+    await b.deletePost(extra);
+    expect(await b.getPost(extra)).toBeNull();
+    await b.deleteCategory(2026, 'momento-destacado');
+    expect((await b.listCategories(2026)).some(c => c.id === 'momento-destacado')).toBe(false);
     expect((await b.listPosts()).filter(p => p.id === id)).toHaveLength(1);
     const names = (await b.listUsers()).map(u => u.displayName);
     expect(names).toContain('Kevin');

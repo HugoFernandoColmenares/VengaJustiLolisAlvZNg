@@ -1,12 +1,13 @@
 import { Component, DestroyRef, effect, inject, input, resource } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { Title } from '@angular/platform-browser';
+import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { settleAwardFragment } from '../awards/awards-2025';
 import { contestYearFromId, fallbackContestPost } from '../awards/domain';
 import { YearContest } from '../awards/year-contest';
 import { EDITORIAL } from './editorial.port';
 import { httpsImageUrl } from '../media/image-optimize.data';
+import { applyPageMeta, postDescription, restorePageMeta } from '../shared/page-meta';
 
 @Component({
   selector: 'app-post-detail',
@@ -42,7 +43,7 @@ export class PostDetailPage {
   private readonly editorial = inject(EDITORIAL);
   private readonly route = inject(ActivatedRoute);
   private readonly title = inject(Title);
-  private readonly defaultTitle = 'VengaJustiLolis Alv Z — Premios, lore y caos de la Grieta';
+  private readonly meta = inject(Meta);
   readonly id = input.required<string>();
   protected readonly post = resource({
     params: () => this.id(),
@@ -56,11 +57,14 @@ export class PostDetailPage {
   protected cover(url: string | null | undefined) { return httpsImageUrl(url); }
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.title.setTitle(this.defaultTitle));
+    inject(DestroyRef).onDestroy(() => restorePageMeta(this.title, this.meta));
     effect(() => {
       if (this.post.isLoading()) return;
       const ready = this.post.value();
-      this.title.setTitle(ready ? `${ready.title} — VengaJustiLolis` : 'Te perdiste en la Grieta');
+      const path = `/posts/${this.id()}`;
+      applyPageMeta(this.title, this.meta, ready
+        ? { title: `${ready.title} — VengaJustiLolis`, description: postDescription(ready.body), path }
+        : { title: 'Te perdiste en la Grieta', description: 'Este post no está en la Grieta.', path });
       const fragment = this.route.snapshot.fragment;
       if (!ready || !fragment) return;
       settleAwardFragment(fragment);

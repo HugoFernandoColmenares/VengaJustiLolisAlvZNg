@@ -2,12 +2,13 @@ import { Component, inject } from '@angular/core';
 import { CategoryForm } from '../awards/category-form';
 import { PostForm } from '../editorial/post-form';
 import { AccountRoster } from '../identity/account-roster';
+import { DemoSignIn } from '../identity/demo-sign-in';
 import { IDENTITY } from '../identity/identity.port';
 import { environment } from '../../environments/environment';
 
 @Component({
   selector: 'app-admin',
-  imports: [AccountRoster, PostForm, CategoryForm],
+  imports: [AccountRoster, PostForm, CategoryForm, DemoSignIn],
   template: `
     <div class="container page stack">
       <h1 class="page-title">Panel admin</h1>
@@ -17,9 +18,7 @@ import { environment } from '../../environments/environment';
             <button class="btn btn--pink" type="button" (click)="identity.signIn()">
               {{ identity.kind === 'local' ? 'Entrar como admin de prueba' : 'Iniciar sesión con Google' }}
             </button>
-            @if (identity.kind === 'local') {
-              <button class="btn" type="button" (click)="enterPending()">Entrar como cuenta pendiente</button>
-            }
+            <app-demo-sign-in />
           </div>
         </div>
       } @else if (!identity.user()?.isAdmin) {
@@ -44,5 +43,4 @@ import { environment } from '../../environments/environment';
 export class AdminPage {
   protected readonly identity = inject(IDENTITY);
   protected readonly year = environment.votingYear;
-  protected enterPending() { return this.identity.signInPending?.(); }
 }

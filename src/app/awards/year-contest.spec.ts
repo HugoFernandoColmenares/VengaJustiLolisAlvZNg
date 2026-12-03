@@ -15,6 +15,7 @@ function awardsFor(category: Category, mine: Record<string, string>, tally: Vote
   return {
     listCategories: async () => [category],
     saveCategory: async () => undefined,
+    deleteCategory: async () => undefined,
     setCategoryOpen: async () => undefined,
     myVotes: async () => mine,
     castVote: async () => undefined,

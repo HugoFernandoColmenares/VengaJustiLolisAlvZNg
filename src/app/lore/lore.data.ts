@@ -40,7 +40,7 @@ export const CHARACTERS: Character[] = [
   { id: 'noira', name: 'Noira', color: '#FF4D4D', bio: '¡Energía pura! Casi indestructible, conduce fatal y actúa antes de pensar (si es que piensa).' },
   { id: 'rue', name: 'Rue', color: '#FFCC00', bio: 'Cofundador/a andrógino/a de las VengaJustiLolis. Su principal objetivo es ignorar sus objetivos.' },
   { id: 'chelu', name: 'Chelu', color: '#CC65FE', bio: 'Arquitecta del vacío, odia a los hombres lagarto (y las travesuras). Líder sin poder de Justicia y Orden Moral.' },
-  { id: 'migeru-san', name: 'Migeru-san', color: '#22C55E', bio: 'Entusiasta de la electrónica. Probablemente pueda arreglar tu tostadora (o convertirla en un arma).' },
+  { id: 'migueru-san', name: 'Migueru-san', color: '#22C55E', bio: 'Entusiasta de la electrónica. Probablemente pueda arreglar tu tostadora (o convertirla en un arma).' },
   { id: 'dra-arandanos', name: 'Dra. Arándanos', color: '#EC4899', bio: 'Médica bruja con métodos... peculiares. Líder de Medicina. ¡Funciona! (Normalmente).' },
   { id: 'eddy', name: 'Eddy', color: '#6366F1', bio: 'Enfermera/Mano derecha de la Dra. Tiene una pistola curativa que duele como el infierno.' },
   { id: 'davy', name: 'Davy', color: '#FF9F40', bio: 'Ingeniera civil. Enemiga natural de Chelu (¡Arquitectos vs. Ing. Civiles FTW!).' },
@@ -56,6 +56,7 @@ export const FACTIONS: Faction[] = [
 
 export const LOCATIONS = [
   {
+    id: 'ciudad-nueva-mcondo',
     name: 'Ciudad Nueva McOndo',
     paragraphs: [
       'El epicentro del caos y donde se desarrolla la mayor parte del juego. Es la ciudad más grande (y probablemente la única con cara y ojos) de la Grieta.',

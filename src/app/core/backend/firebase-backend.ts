@@ -2,11 +2,12 @@ import { signal } from '@angular/core';
 import { FirebaseApp, initializeApp } from 'firebase/app';
 import { Auth, GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
-  DocumentData, Firestore, addDoc, collection, doc, getDoc, getDocs, getFirestore, increment, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where,
+  DocumentData, Firestore, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, increment, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import {
   AlreadyVotedError, PendingAccountError, canParticipate, categoryImageProblem, categoryWriteProblem, contestPostId, postProblem, slug, tallyFrom, voteId,
 } from '../../awards/domain';
+import { PostDraft } from '../../editorial/editorial.port';
 import { Backend } from './backend';
 import { AccountStatus, AppUser, Category, NomineeImage, Post, UserAccount, VoteResult } from './models';
 
@@ -88,6 +89,12 @@ export class FirebaseBackend implements Backend {
     if (!this.user()?.isAdmin) throw new Error('Solo admins.');
     await updateDoc(doc(this.db, 'categories', `${year}_${id}`), { open });
   }
+  async deleteCategory(year: number, id: string) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    const ref = doc(this.db, 'categories', `${year}_${id}`);
+    if (!(await getDoc(ref)).exists()) throw new Error('No existe esa categoría.');
+    await deleteDoc(ref);
+  }
 
   async myVotes(year: number) {
     const current = this.user();
@@ -137,7 +144,7 @@ export class FirebaseBackend implements Backend {
     const snap = await getDoc(doc(this.db, 'posts', id));
     return snap.exists() ? asPost(snap.id, snap.data()) : null;
   }
-  async createPost(p: { title: string; body: string; tags: string[]; image?: string | null; contestYear?: number | null }) {
+  async createPost(p: PostDraft) {
     const current = this.user();
     if (!current?.isAdmin) throw new Error('Solo admins.');
     const problem = postProblem(p);
@@ -165,6 +172,25 @@ export class FirebaseBackend implements Backend {
       ...(image ? { image } : {}),
     });
     return created.id;
+  }
+  async updatePost(id: string, p: PostDraft) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    const problem = postProblem(p);
+    if (problem) throw new Error(problem);
+    const ref = doc(this.db, 'posts', id);
+    if (!(await getDoc(ref)).exists()) throw new Error('Ese post no existe.');
+    const { image, contestYear, ...rest } = p;
+    await updateDoc(ref, {
+      ...rest,
+      contestYear: contestYear ?? null,
+      ...(image ? { image } : { image: deleteField() }),
+    });
+  }
+  async deletePost(id: string) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    const ref = doc(this.db, 'posts', id);
+    if (!(await getDoc(ref)).exists()) throw new Error('Ese post no existe.');
+    await deleteDoc(ref);
   }
 
   async listUsers() {

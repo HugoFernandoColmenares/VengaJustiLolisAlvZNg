@@ -79,6 +79,10 @@ Apply [design.md](design.md). Stay in the fanzine. Do not introduce a new palett
 
 ## Phase 4 — Nice-to-haves
 
+Status: implemented.
+
+Search stays out: the public archive is three posts. Demo image upload stays off. The mobile menu still has four links, so it has no focus trap. `npm audit --omit=dev` still reports the Firebase transitive advisories (`websocket-driver`, `@grpc/grpc-js`); the SDK was not force-downgraded.
+
 - **Edit and delete** for posts and categories, wired to the rules that already allow them (M7). Confirm before delete.
 - **Search** across post titles and the cast, as a lore index styled like the comic search of a printed contents page, not a SaaS command palette (M1). Skip it if the archive stays under a dozen posts.
 - **Per-route description and canonical URL** for posts and lore (L6). The default Open Graph image can stay.

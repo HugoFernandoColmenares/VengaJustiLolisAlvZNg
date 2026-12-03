@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DemoSignIn } from '../identity/demo-sign-in';
 import { IDENTITY } from '../identity/identity.port';
 import { PendingAccount } from '../identity/pending-account';
 import { AWARDS } from './awards.port';
@@ -12,7 +13,7 @@ import { httpsImageUrl } from '../media/image-optimize.data';
 
 @Component({
   selector: 'app-year-contest',
-  imports: [BarChart, RouterLink, PendingAccount, WinnerSlab, Awards2025Page],
+  imports: [BarChart, RouterLink, PendingAccount, WinnerSlab, Awards2025Page, DemoSignIn],
   template: `
     @if (data.value()?.archive) {
       <app-awards-2025 />
@@ -30,9 +31,7 @@ import { httpsImageUrl } from '../media/image-optimize.data';
                 <button class="btn btn--pink" type="button" (click)="login()">
                   {{ identity.kind === 'local' ? 'Entrar como admin de prueba' : 'Iniciar sesión con Google' }}
                 </button>
-                @if (identity.kind === 'local') {
-                  <button class="btn" type="button" (click)="loginPending()">Entrar como cuenta pendiente</button>
-                }
+                <app-demo-sign-in />
               </div>
             </div>
           }
@@ -154,11 +153,6 @@ export class YearContest {
   }
   protected login() {
     this.identity.signIn().catch((error: unknown) => this.message.set({ text: errorText(error, 'No se pudo entrar.'), error: true }));
-  }
-  protected loginPending() {
-    const enter = this.identity.signInPending;
-    if (!enter) return;
-    enter.call(this.identity).catch((error: unknown) => this.message.set({ text: errorText(error, 'No se pudo entrar.'), error: true }));
   }
   protected pick(cat: string, n: string) { this.picked.update(p => ({ ...p, [cat]: n })); }
   protected async vote(cat: string) {

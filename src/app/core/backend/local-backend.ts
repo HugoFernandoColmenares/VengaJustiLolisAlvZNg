@@ -5,6 +5,8 @@ import {
 } from '../../awards/domain';
 import { environment } from '../../../environments/environment';
 import { Backend } from './backend';
+import { PostDraft } from '../../editorial/editorial.port';
+import { DemoPersona } from '../../identity/identity.port';
 import { AccountStatus, AppUser, Category, Post, UserAccount, Vote, VoteResult } from './models';
 
 const KEY = 'vjl-demo-db-v1';
@@ -61,7 +63,8 @@ const seed = (): Db => ({
 
 /**
  * Backend de demostración: todo en localStorage. Un navegador, una copia.
- * Otra pestaña puede pisar el JSON (gana la última escritura). `signIn` entra como admin aprobado; `signInPending` como cuenta en espera.
+ * Otra pestaña puede pisar el JSON (gana la última escritura). `signIn` entra como admin.
+ * `signInDemo` fija el estado de la persona: Kevin pendiente, Yohane rechazada, Ralex aprobada.
  */
 export class LocalBackend implements Backend {
   readonly kind = 'local' as const;
@@ -100,11 +103,22 @@ export class LocalBackend implements Backend {
     });
     this.setSession(toSession(account, true));
   }
-  async signInPending() {
-    const account = this.db.users.find(u => u.uid === 'user-kevin') ?? seed().users[1];
-    this.upsertUser(account);
+  async signInDemo(who: DemoPersona) {
+    const persona = DEMO_PERSONAS[who];
+    const existing = this.db.users.find(u => u.uid === persona.uid);
+    const account = this.upsertUser({
+      uid: persona.uid,
+      email: persona.email,
+      displayName: persona.displayName,
+      photoURL: existing?.photoURL ?? null,
+      status: persona.status,
+      createdAt: existing?.createdAt ?? seededAt,
+      approvedAt: persona.status === 'approved' ? existing?.approvedAt ?? seededAt : null,
+      approvedBy: persona.status === 'pending' ? null : existing?.approvedBy ?? 'demo',
+    });
     this.setSession(toSession(account, false));
   }
+  async signInPending() { await this.signInDemo('pending'); }
   async signOut() { this.db.user = null; this.user.set(null); this.save(); }
   async getIdToken(): Promise<string> { throw new Error('Modo demo: no hay token de Firebase.'); }
 
@@ -130,6 +144,12 @@ export class LocalBackend implements Backend {
     const next = [...this.db.categories];
     next[index] = { ...current, open };
     this.db.categories = next;
+    this.save();
+  }
+  async deleteCategory(y: number, id: string) {
+    this.requireAdmin();
+    if (!this.db.categories.some(c => c.year === y && c.id === id)) throw new Error('No existe esa categoría.');
+    this.db.categories = this.db.categories.filter(c => !(c.year === y && c.id === id));
     this.save();
   }
 
@@ -159,7 +179,7 @@ export class LocalBackend implements Backend {
 
   async listPosts() { return [...this.db.posts].sort((a, b) => b.createdAt - a.createdAt); }
   async getPost(id: string) { return this.db.posts.find(p => p.id === id) ?? null; }
-  async createPost(p: { title: string; body: string; tags: string[]; image?: string | null; contestYear?: number | null }) {
+  async createPost(p: PostDraft) {
     const current = this.requireAdmin();
     const problem = postProblem(p);
     if (problem) throw new Error(problem);
@@ -183,6 +203,25 @@ export class LocalBackend implements Backend {
     this.db.posts = [...this.db.posts, { ...rest, ...(image ? { image } : {}), id, authorUid: current.uid, authorName: current.displayName, createdAt: Date.now() }];
     this.save();
     return id;
+  }
+  async updatePost(id: string, p: PostDraft) {
+    this.requireAdmin();
+    const problem = postProblem(p);
+    if (problem) throw new Error(problem);
+    const prev = this.db.posts.find(x => x.id === id);
+    if (!prev) throw new Error('Ese post no existe.');
+    const { image, contestYear, ...rest } = p;
+    const next: Post = { ...prev, ...rest, contestYear: contestYear ?? null };
+    if (image) next.image = image;
+    else delete next.image;
+    this.db.posts = this.db.posts.map(x => x.id === id ? next : x);
+    this.save();
+  }
+  async deletePost(id: string) {
+    this.requireAdmin();
+    if (!this.db.posts.some(p => p.id === id)) throw new Error('Ese post no existe.');
+    this.db.posts = this.db.posts.filter(p => p.id !== id);
+    this.save();
   }
 
   async listUsers() {
@@ -222,6 +261,12 @@ export class LocalBackend implements Backend {
   }
   private requireAdmin() { const u = this.requireUser(); if (!u.isAdmin) throw new Error('Solo admins.'); return u; }
 }
+
+const DEMO_PERSONAS: Record<DemoPersona, { uid: string; displayName: string; email: string; status: AccountStatus }> = {
+  pending: { uid: 'user-kevin', displayName: 'Kevin', email: 'kevin@example.com', status: 'pending' },
+  rejected: { uid: 'user-yohane', displayName: 'Yohane', email: 'yohane@example.com', status: 'rejected' },
+  member: { uid: 'user-ralex', displayName: 'Ralex', email: 'ralex@example.com', status: 'approved' },
+};
 
 function toSession(account: UserAccount, isAdmin: boolean): AppUser {
   return {

@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { comicFill } from '../shared/comic-fill';
 import { CHARACTERS, FACTIONS } from './lore.data';
 
 @Component({
@@ -9,7 +10,7 @@ import { CHARACTERS, FACTIONS } from './lore.data';
       <ul class="grid grid--4 chars">
         @for (c of characters; track c.id; let i = $index) {
           <li class="card char" [id]="c.id" [class.tilt-l]="i % 2 === 0" [class.tilt-r]="i % 2 === 1">
-            <span class="char__avatar" aria-hidden="true" [style.background]="c.color">{{ c.name.charAt(0) }}</span>
+            <span class="char__avatar" aria-hidden="true" [style.background-image]="portrait(i)">{{ c.name.charAt(0) }}</span>
             <h2 class="char__name">{{ c.name }}</h2>
             <p>{{ c.bio }}</p>
           </li>
@@ -34,7 +35,8 @@ import { CHARACTERS, FACTIONS } from './lore.data';
     .char { padding: 2.4rem; text-align: center; transition: transform var(--bounce), box-shadow var(--bounce); }
     .char:hover { transform: translate(-3px,-3px) rotate(0); box-shadow: var(--sh-lg); }
     .char__avatar { width: 9.6rem; height: 9.6rem; margin: 0 auto 1.6rem; display: grid; place-items: center; border-radius: 50%;
-      border: var(--bw) solid #000; box-shadow: var(--sh-sm); font-family: var(--f-display); font-size: 4.8rem; color: #fff; text-shadow: 3px 3px 0 #000; }
+      border: var(--bw) solid #000; box-shadow: var(--sh-sm); font-family: var(--f-display); font-size: 4.8rem; color: #000;
+      text-shadow: 2px 2px 0 #fff, -1px -1px 0 #fff; background-color: var(--c-page); }
     .char__name { font-size: 3rem; margin-bottom: .8rem; }
     .char p { margin: 0; }
     .factions { display: flex; flex-direction: column; gap: 2rem; max-width: 90rem; margin: 0 auto; }
@@ -46,4 +48,5 @@ import { CHARACTERS, FACTIONS } from './lore.data';
 export class CharactersPage {
   protected readonly characters = CHARACTERS;
   protected readonly factions = FACTIONS;
+  protected portrait(index: number) { return comicFill(index); }
 }

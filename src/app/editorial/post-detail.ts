@@ -2,6 +2,7 @@ import { Component, DestroyRef, effect, inject, input, resource } from '@angular
 import { DatePipe } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { settleAwardFragment } from '../awards/awards-2025';
 import { contestYearFromId, fallbackContestPost } from '../awards/domain';
 import { YearContest } from '../awards/year-contest';
 import { EDITORIAL } from './editorial.port';
@@ -56,14 +57,13 @@ export class PostDetailPage {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.title.setTitle(this.defaultTitle));
-    effect((onCleanup) => {
+    effect(() => {
       if (this.post.isLoading()) return;
       const ready = this.post.value();
       this.title.setTitle(ready ? `${ready.title} — VengaJustiLolis` : 'Te perdiste en la Grieta');
       const fragment = this.route.snapshot.fragment;
       if (!ready || !fragment) return;
-      const timer = setTimeout(() => document.getElementById(fragment)?.scrollIntoView(), 0);
-      onCleanup(() => clearTimeout(timer));
+      settleAwardFragment(fragment);
     });
   }
 }

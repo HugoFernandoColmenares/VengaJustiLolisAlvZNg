@@ -1,6 +1,9 @@
 /* Sistema de diseño VJL — derivado del sitio de premios (estética cómic/retro pop). */
 :root {
   --c-yellow: #FFCC00; --c-blue: #00BFFF; --c-pink: #EC4899; --c-green: #22C55E; --c-purple: #CC65FE; --c-orange: #FF9F40;
+  --ink-1: var(--c-yellow); --ink-2: var(--c-blue); --ink-3: var(--c-pink);
+  --ink-4: var(--c-green); --ink-5: var(--c-purple); --ink-6: var(--c-orange);
+  --header-block: 8rem; --demo-bar: 3.6rem; --scroll-clear: calc(var(--header-block) + var(--demo-bar));
   --c-pink-ink: #BE185D;   /* rosa con contraste AA sobre blanco/crema */
   --c-blue-ink: #0369A1;   /* azul con contraste AA sobre blanco */
   --c-page: #FEFCE8; --c-card: #FFFFFF; --c-dark: #111827; --c-text: #1F2937; --c-muted: #4B5563; --c-ink: #000;
@@ -13,7 +16,7 @@
   --bounce: .3s cubic-bezier(.175,.885,.32,1.275);
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { font-size: 62.5%; scroll-behavior: smooth; }
+html { font-size: 62.5%; scroll-behavior: smooth; scroll-padding-top: var(--scroll-clear); }
 body {
   margin: 0; font-family: var(--f-body); font-size: 1.7rem; line-height: 1.6; color: var(--c-text);
   background: var(--c-page) radial-gradient(rgba(0,0,0,.06) 1px, transparent 1px) 0 0 / 20px 20px;
@@ -34,10 +37,11 @@ img { max-width: 100%; height: auto; display: block; }
 .page { padding-block: var(--s-6) var(--s-8); }
 
 /* Títulos de página con subrayado rosa, como en el original */
-.page-title { font-size: clamp(3.4rem, 8vw, 6rem); text-align: center; padding: var(--s-5) 0 var(--s-4); position: relative; }
-.page-title::after { content: ''; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 10rem; height: 6px; background: var(--c-pink); border: 2px solid var(--c-ink); }
-.kicker { font-family: var(--f-retro); font-size: 2.2rem; text-align: center; color: var(--c-muted); margin: var(--s-4) auto var(--s-5); }
+.page-title { font-size: clamp(3.4rem, 8vw, 6rem); text-align: center; padding: var(--s-5) 0 2.8rem; position: relative; }
+.page-title::after { content: ''; position: absolute; bottom: .6rem; left: 50%; transform: translateX(-50%); width: 10rem; height: 6px; background: var(--c-pink); border: 2px solid var(--c-ink); }
+.kicker { font-family: var(--f-retro); font-size: 2.2rem; text-align: center; color: var(--c-muted); margin: 0 auto var(--s-5); }
 .section-title { font-size: clamp(2.8rem, 5vw, 4rem); margin-bottom: var(--s-5); }
+.stamped { display: flex; align-items: center; justify-content: center; gap: .8rem; flex-wrap: wrap; }
 .section-title.center { text-align: center; }
 
 /* Botones */
@@ -57,6 +61,7 @@ img { max-width: 100%; height: auto; display: block; }
 .card { background: var(--c-card); border: var(--bw) solid var(--c-ink); box-shadow: var(--sh); }
 .card__body { padding: clamp(1.6rem, 4vw, 3rem); }
 .card__head { padding: var(--s-4) var(--s-5); border-bottom: var(--bw) solid var(--c-ink); background: var(--c-blue); color: #fff; text-shadow: 2px 2px 0 var(--c-ink); font-size: 2.6rem; text-transform: uppercase; }
+.card__head.pink { background: var(--c-pink); color: var(--c-ink); text-shadow: none; }
 @media (min-width: 768px) { .tilt-l { transform: rotate(-.6deg); } .tilt-r { transform: rotate(.6deg); } }
 .grid { display: grid; gap: var(--s-6); grid-template-columns: 1fr; }
 @media (min-width: 768px) { .grid--2 { grid-template-columns: repeat(2, 1fr); } .grid--3 { grid-template-columns: repeat(2, 1fr); } }

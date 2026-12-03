@@ -1,10 +1,11 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { InkStamp } from '../shared/ink-stamp';
 import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data';
 
 @Component({
   selector: 'app-lore',
-  imports: [RouterLink],
+  imports: [RouterLink, InkStamp],
   template: `
     <div class="container page stack">
       <header>
@@ -23,7 +24,7 @@ import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data
           <h3 class="sub">{{ gameplay.title }}</h3>
           @for (p of gameplay.paragraphs; track $index) { <p [innerHTML]="p"></p> }
           <ul class="bullets">@for (b of gameplay.bullets; track $index) { <li>{{ b }}</li> }</ul>
-          <p class="notice">🎮 {{ status }}</p>
+          <p class="notice stamped"><app-ink-stamp /> {{ status }}</p>
         </div>
       </section>
 

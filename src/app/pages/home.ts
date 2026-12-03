@@ -2,11 +2,12 @@ import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AWARDS_2025 } from '../awards/awards-2025.data';
 import { GAME_STATUS, INTRO_2025, INTRO_QUOTE, TAGLINE } from '../lore/lore.data';
+import { InkStamp } from '../shared/ink-stamp';
 import { environment } from '../../environments/environment';
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink],
+  imports: [RouterLink, InkStamp],
   template: `
     <section class="hero">
       <div class="container hero__inner">
@@ -24,14 +25,14 @@ import { environment } from '../../environments/environment';
     <div class="container page stack">
       <article class="card tilt-r intro">
         <div class="card__body">
-          <h2 class="section-title center intro__title">🌪️ El caos detrás de la Grieta (2025)</h2>
+          <h2 class="section-title center intro__title stamped"><app-ink-stamp /> El caos detrás de la Grieta (2025)</h2>
           @for (p of intro; track $index) { <p [innerHTML]="p"></p> }
           <blockquote class="highlight">"{{ quote }}"</blockquote>
         </div>
       </article>
 
       <section aria-labelledby="ganadores">
-        <h2 id="ganadores" class="section-title center">🏆 Ganadores 2025</h2>
+        <h2 id="ganadores" class="section-title center stamped"><app-ink-stamp /> Ganadores 2025</h2>
         <ul class="grid grid--3 winners">
           @for (c of awards; track c.id) {
             <li class="card winner">
@@ -44,7 +45,7 @@ import { environment } from '../../environments/environment';
         </ul>
       </section>
 
-      <p class="notice status">🎮 {{ status }}</p>
+      <p class="notice status stamped"><app-ink-stamp /> {{ status }}</p>
     </div>
   `,
   styles: `

@@ -67,7 +67,7 @@ import { IDENTITY } from './identity/identity.port';
     main { display: block; min-height: 60vh; outline: none; }
     .site-footer { margin-top: 8rem; background: var(--c-dark); color: #fff; padding: 6rem 2rem 3rem; text-align: center; border-top: var(--bw) solid #000; position: relative; }
     .site-footer::before { content: 'FINISH!'; position: absolute; top: -3.5rem; left: 50%; transform: translateX(-50%) rotate(-2deg);
-      background: var(--c-pink); color: #fff; font-family: var(--f-display); font-size: 3rem; padding: .5rem 3rem; border: var(--bw) solid #000; box-shadow: 4px 4px 0 #000; }
+      background: var(--c-pink); color: #000; font-family: var(--f-display); font-size: 3rem; padding: .5rem 3rem; border: var(--bw) solid #000; box-shadow: 4px 4px 0 #000; }
     .copyright { font-family: var(--f-display); font-size: 2.5rem; }
     .credits { font-family: var(--f-retro); font-size: 1.9rem; color: #D1D5DB; }
     .credits a { color: var(--c-yellow); font-weight: 700; }

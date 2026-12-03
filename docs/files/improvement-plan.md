@@ -64,6 +64,8 @@ Do not add a generic state library. Signals and `resource()` are enough.
 
 ## Phase 3 — Design refresh
 
+Status: implemented.
+
 Apply [design.md](design.md). Stay in the fanzine. Do not introduce a new palette, a gradient mesh, a card grid of features, or a component library theme.
 
 1. **Black text on pink fills (M2),** if Phase 1 did not already land it. Re-screenshot the home hero, the active nav item, and the pending banner at 390 and 1440.

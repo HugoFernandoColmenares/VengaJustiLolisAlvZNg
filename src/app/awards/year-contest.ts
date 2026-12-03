@@ -1,9 +1,9 @@
-import { Component, computed, inject, input, resource, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IDENTITY } from '../identity/identity.port';
 import { PendingAccount } from '../identity/pending-account';
 import { AWARDS } from './awards.port';
-import { Awards2025Page } from './awards-2025';
+import { Awards2025Page, settleAwardFragment } from './awards-2025';
 import { BarChart } from './bar-chart';
 import { AlreadyVotedError, PendingAccountError, canParticipate, errorText } from './domain';
 import { WinnerSlab } from './winner-slab';
@@ -93,7 +93,6 @@ import { httpsImageUrl } from '../media/image-optimize.data';
     .option img { width: 4.8rem; height: 4.8rem; }
     .cover { width: 100%; max-height: 24rem; border-width: var(--bw); margin-bottom: 1.6rem; }
     app-winner-slab { display: block; margin-bottom: 1.6rem; }
-    section { scroll-margin-top: 9rem; }
   `,
 })
 export class YearContest {
@@ -127,6 +126,18 @@ export class YearContest {
   });
 
   protected readonly openCount = computed(() => this.data.value()?.categories.filter(c => c.open).length ?? 0);
+
+  constructor() {
+    let settled = false;
+    effect(() => {
+      const ready = this.data.value();
+      if (settled || !ready || ready.archive) return;
+      const id = location.hash.replace(/^#/, '');
+      if (!id || !ready.categories.some(category => category.id === id)) return;
+      settled = true;
+      settleAwardFragment(id);
+    });
+  }
 
   protected cover(url: string | null | undefined) { return httpsImageUrl(url); }
   protected photo(images: { name: string; image: string }[] | undefined, name: string) {

@@ -17,6 +17,7 @@ export const routes: Routes = [
   { path: 'personajes', title: 'Personajes y facciones — VengaJustiLolis', loadComponent: () => import('./lore/characters').then(m => m.CharactersPage) },
   { path: 'posts', title: 'Posts — VengaJustiLolis', loadComponent: () => import('./editorial/posts').then(m => m.PostsPage) },
   { path: 'posts/:id', title: 'Post — VengaJustiLolis', loadComponent: () => import('./editorial/post-detail').then(m => m.PostDetailPage) },
+  { path: 'cuenta', title: 'Tu cuenta — VengaJustiLolis', loadComponent: () => import('./identity/account-page').then(m => m.AccountPage) },
   { path: 'admin', title: 'Admin — VengaJustiLolis', canActivate: [adminGuard], loadComponent: () => import('./pages/admin').then(m => m.AdminPage) },
   { path: '**', title: 'Te perdiste en la Grieta', loadComponent: () => import('./pages/not-found').then(m => m.NotFoundPage) },
 ];

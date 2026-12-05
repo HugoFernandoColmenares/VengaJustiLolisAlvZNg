@@ -92,6 +92,18 @@ describe('users', () => {
     await assertFails(updateDoc(doc(admin, 'users/alice'), { status: 'approved', approvedAt: 3, approvedBy: 'otra' }));
   });
 
+  it('la dueña cambia apodo y cumpleaños, y no el estado', async () => {
+    const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+    await setDoc(doc(alice, 'users/alice'), { ...profile('alice@example.com', 'Alice', 'pending'), nickname: '' });
+    await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: '1994-03-02' }));
+    await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: null }));
+    await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: '', birthday: null }));
+    await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'a'.repeat(41), birthday: null }));
+    await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: ' Ali', birthday: null }));
+    await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: 'ayer' }));
+    await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: null, status: 'approved' }));
+  });
+
   it('nadie escribe la colección admins desde el cliente', async () => {
     const admin = testEnv.authenticatedContext('admin1').firestore();
     const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
@@ -150,6 +162,14 @@ describe('votos', () => {
 
     const admin = testEnv.authenticatedContext('admin1', { email: 'admin@example.com' }).firestore();
     await assertSucceeds(cast(admin, 'admin1', 'Bob'));
+  });
+
+  it('una cuenta aprobada sin apodo no vota', async () => {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), 'users/aprobada'), { nickname: '' });
+    });
+    const db = testEnv.authenticatedContext('aprobada', { email: 'aprobada@example.com' }).firestore();
+    await assertFails(cast(db, 'aprobada', 'Ana'));
   });
 
   it('no acepta nominado ajeno ni categoría cerrada', async () => {
@@ -217,6 +237,8 @@ function profile(email: string, displayName: string, status: 'pending' | 'approv
     photoURL: null,
     status,
     createdAt: 1_700_000_000_000,
+    nickname: displayName,
+    birthday: null,
     approvedAt: status === 'approved' ? 1_700_000_000_000 : null,
     approvedBy: status === 'approved' ? 'admin1' : null,
   };

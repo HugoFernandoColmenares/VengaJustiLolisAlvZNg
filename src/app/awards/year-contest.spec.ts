@@ -8,7 +8,7 @@ import { AWARDS, AwardsPort } from './awards.port';
 import { YearContest } from './year-contest';
 
 const member: AppUser = {
-  uid: 'aprobada', displayName: 'Aprobada', email: null, photoURL: null, isAdmin: false, status: 'approved',
+  uid: 'aprobada', displayName: 'Aprobada', nickname: 'Aprobada', birthday: null, email: null, photoURL: null, isAdmin: false, status: 'approved',
 };
 
 function awardsFor(category: Category, mine: Record<string, string>, tally: VoteResult[]): AwardsPort {
@@ -34,6 +34,7 @@ function identityFor(user: AppUser | null): IdentityPort {
     getIdToken: () => Promise.reject(new Error('demo')),
     listUsers: () => Promise.resolve([]),
     setUserStatus: () => Promise.resolve(),
+    updateProfile: () => Promise.resolve(),
   };
 }
 
@@ -68,6 +69,13 @@ describe('YearContest', () => {
     expect(text).toContain('Feith Noir');
     expect(fixture.nativeElement.querySelector('app-bar-chart')).toBeNull();
     expect(tally).not.toHaveBeenCalled();
+  });
+
+  it('pide el apodo antes de abrir la boleta', async () => {
+    const fixture = await render(awardsFor(open, {}, []), { ...member, nickname: '' });
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Tu cuenta');
+    expect(fixture.nativeElement.querySelector('fieldset')?.disabled).toBe(true);
   });
 
   it('muestra el gráfico cuando la categoría ya cerró', async () => {

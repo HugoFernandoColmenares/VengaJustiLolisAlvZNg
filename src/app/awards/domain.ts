@@ -16,9 +16,50 @@ export function contestYearFromId(id: string): number | null {
   return year >= 2000 && year <= 2100 ? year : null;
 }
 
+export const NICKNAME_LIMIT = 40;
+const BIRTHDAY = /^\d{4}-\d{2}-\d{2}$/;
+
 /** Admin o status `approved`. Pendiente y rechazada no votan. */
 export function canParticipate(user: AppUser | null | undefined): boolean {
   return !!user && (user.isAdmin || user.status === 'approved');
+}
+
+/** El apodo guardado en `/cuenta`. El nombre de Google no cuenta. */
+export function hasNickname(user: { nickname?: string } | null | undefined): boolean {
+  return !!user && (user.nickname ?? '').trim().length > 0;
+}
+
+/** Aprobada (o admin) y con apodo. Sin apodo no se vota, aunque el admin ya haya aceptado la cuenta. */
+export function canVote(user: AppUser | null | undefined): boolean {
+  return canParticipate(user) && hasNickname(user);
+}
+
+export function nicknameProblem(value: string): string | null {
+  const name = value.trim();
+  if (!name) return 'El apodo es obligatorio.';
+  if (name.length > NICKNAME_LIMIT) return `El apodo puede tener hasta ${NICKNAME_LIMIT} caracteres.`;
+  return null;
+}
+
+export function birthdayProblem(value: string | null): string | null {
+  if (value == null || value === '') return null;
+  if (!BIRTHDAY.test(value)) return 'La fecha tiene que ser AAAA-MM-DD.';
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) return 'Esa fecha no existe.';
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return 'Esa fecha no existe.';
+  return null;
+}
+
+export function cleanBirthday(value: string | null | undefined): string | null {
+  const text = (value ?? '').trim();
+  return text ? text : null;
+}
+
+/** Lo que ven los posts. La boleta sigue sin firmar el voto. */
+export function authorLabel(user: { nickname?: string; displayName: string }): string {
+  const nick = (user.nickname ?? '').trim();
+  return nick || user.displayName;
 }
 
 export const slug = (title: string) => title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -111,4 +152,8 @@ export class AlreadyVotedError extends Error {
 
 export class PendingAccountError extends Error {
   constructor() { super('Tu cuenta está pendiente de aprobación.'); }
+}
+
+export class MissingNicknameError extends Error {
+  constructor() { super('Elige un apodo en Tu cuenta antes de votar.'); }
 }

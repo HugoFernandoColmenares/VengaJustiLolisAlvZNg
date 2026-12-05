@@ -20,6 +20,8 @@ export interface IdentityPort {
   getIdToken(forceRefresh?: boolean): Promise<string>;
   listUsers(): Promise<UserAccount[]>;
   setUserStatus(uid: string, status: AccountStatus): Promise<void>;
+  /** La persona solo cambia su apodo y su cumpleaños. El correo y el estado no entran aquí. */
+  updateProfile(input: { nickname: string; birthday: string | null }): Promise<void>;
 }
 
 export const IDENTITY = new InjectionToken<IdentityPort>('IDENTITY');

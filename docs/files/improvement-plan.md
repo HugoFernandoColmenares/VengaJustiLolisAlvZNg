@@ -96,6 +96,10 @@ Search stays out: the public archive is three posts. Demo image upload stays off
 
 ## Phase 5 — Google profile and an agent connector
 
+Status: implemented.
+
+The account screen is `/cuenta`. A new Google account stores an empty nickname until the person saves one, and voting stays blocked until then. The MCP process is `npm run mcp`. It reads the demo catalog when Firebase env vars are empty and does not write.
+
 Two additions. Neither is a quick win. Build them after Phase 2's identity split if that split lands first; otherwise keep the new UI under `src/app/pages/` and the new fields on `UserAccount` in `src/app/core/backend/models.ts`, and move them when the folders move.
 
 ### Simple Google registration, with a full account screen

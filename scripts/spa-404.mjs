@@ -6,7 +6,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 const dir = 'dist/vengajusti/browser';
 const staticRoutes = [
   'premios', 'premios/2025', 'premios/2026', 'votar', 'lore', 'personajes',
-  'posts', 'posts/premios-2025', 'posts/premios-2026', 'admin',
+  'posts', 'posts/premios-2025', 'posts/premios-2026', 'cuenta', 'admin',
 ];
 copyFileSync(`${dir}/index.html`, `${dir}/404.html`);
 for (const r of staticRoutes) {

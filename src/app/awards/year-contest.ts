@@ -6,7 +6,7 @@ import { PendingAccount } from '../identity/pending-account';
 import { AWARDS } from './awards.port';
 import { Awards2025Page, settleAwardFragment } from './awards-2025';
 import { BarChart } from './bar-chart';
-import { AlreadyVotedError, PendingAccountError, canParticipate, errorText } from './domain';
+import { AlreadyVotedError, PendingAccountError, canVote, errorText, hasNickname } from './domain';
 import { WinnerSlab } from './winner-slab';
 import { VoteResult } from '../core/backend/models';
 import { httpsImageUrl } from '../media/image-optimize.data';
@@ -23,7 +23,9 @@ import { httpsImageUrl } from '../media/image-optimize.data';
 
         @if (openCount() > 0) {
           @if (identity.user(); as u) {
-            @if (!allowed()) { <app-pending-account [status]="u.status" /> }
+            @if (!named()) {
+              <p class="notice">Elige un apodo en <a routerLink="/cuenta">Tu cuenta</a> para poder votar. La aprobación de un admin sigue siendo aparte.</p>
+            } @else if (!allowed()) { <app-pending-account [status]="u.status" /> }
           } @else {
             <div class="card card__body center">
               <p>Para votar necesitas iniciar sesión{{ identity.kind === 'local' ? '' : ' con Google' }}.</p>
@@ -101,7 +103,8 @@ export class YearContest {
   protected readonly picked = signal<Record<string, string>>({});
   protected readonly busy = signal(false);
   protected readonly message = signal<{ text: string; error: boolean } | null>(null);
-  protected readonly allowed = computed(() => canParticipate(this.identity.user()));
+  protected readonly allowed = computed(() => canVote(this.identity.user()));
+  protected readonly named = computed(() => hasNickname(this.identity.user()));
 
   protected readonly data = resource({
     params: () => ({

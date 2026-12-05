@@ -9,7 +9,8 @@
     "test": "ng test",
     "test:rules": "firebase emulators:exec --only firestore --project demo-vengajusti \"vitest run --config vitest.rules.config.ts\"",
     "serve:dist": "node scripts/serve-dist.mjs",
-    "env:local": "node --env-file-if-exists=.env scripts/inject-firebase-env.mjs"
+    "env:local": "node --env-file-if-exists=.env scripts/inject-firebase-env.mjs",
+    "mcp": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env mcp/server.mjs"
   },
   "private": true,
   "packageManager": "npm@11.19.1",
@@ -20,9 +21,11 @@
     "@angular/forms": "^22.2.0",
     "@angular/platform-browser": "^22.2.0",
     "@angular/router": "^22.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "firebase": "^12.19.0",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@angular/build": "^22.2.5",

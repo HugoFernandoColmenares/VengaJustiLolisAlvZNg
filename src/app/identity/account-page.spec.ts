@@ -1,0 +1,64 @@
+import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AppUser } from '../core/backend/models';
+import { IDENTITY, IdentityPort } from './identity.port';
+import { AccountPage } from './account-page';
+
+const kevin: AppUser = {
+  uid: 'user-kevin', displayName: 'Kevin', nickname: 'Kevin', birthday: null,
+  email: 'kevin@example.com', photoURL: null, isAdmin: false, status: 'pending',
+};
+
+function identityFor(user: AppUser | null, updateProfile = async () => undefined): IdentityPort {
+  return {
+    kind: 'local',
+    user: signal(user),
+    ready: signal(true),
+    whenReady: () => Promise.resolve(),
+    signIn: () => Promise.resolve(),
+    signOut: () => Promise.resolve(),
+    getIdToken: () => Promise.reject(new Error('demo')),
+    listUsers: () => Promise.resolve([]),
+    setUserStatus: () => Promise.resolve(),
+    updateProfile,
+  };
+}
+
+describe('AccountPage', () => {
+  async function render(port: IdentityPort) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [AccountPage],
+      providers: [provideZonelessChangeDetection(), provideRouter([]), { provide: IDENTITY, useValue: port }],
+    });
+    const fixture = TestBed.createComponent(AccountPage);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('sin sesión ofrece Google y, en demo, las cuentas de prueba', async () => {
+    const fixture = await render(identityFor(null));
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Entrar como admin de prueba');
+    expect(text).toContain('Entrar como Kevin (pendiente)');
+    expect(fixture.nativeElement.querySelector('input[type="email"]')).toBeNull();
+  });
+
+  it('el correo se lee y el apodo vacío no se guarda', async () => {
+    const updateProfile = async () => undefined;
+    const fixture = await render(identityFor(kevin, updateProfile));
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('kevin@example.com');
+    expect(text).toContain('Sin fecha');
+    expect(text).toContain('Pendiente');
+    expect(fixture.nativeElement.querySelector('input[name="nickname"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[name="email"]')).toBeNull();
+    const nick = fixture.nativeElement.querySelector('input[name="nickname"]') as HTMLInputElement;
+    nick.value = '   ';
+    nick.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    const save = fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+  });
+});

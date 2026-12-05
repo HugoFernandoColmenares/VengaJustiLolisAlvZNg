@@ -4,7 +4,7 @@ Sitio oficial del grupo **VengaJustiLolis Alv Z**: un chat de WhatsApp que se vo
 
 - 📝 **Posts** del grupo (solo admins publican). Cada año de premios es un post (`Premios VengaJusti 2026`): votación mientras esté abierta y resultados al cerrar.
 - 🏆 **Premios 2025**: el post del año muestra los resultados, los gráficos y "La voz del pueblo".
-- 🗳️ **Votación**: un voto por persona, por categoría y por año. Hay que tener la cuenta aprobada.
+- 🗳️ **Votación**: un voto por persona, por categoría y por año. Hay que tener la cuenta aprobada y un apodo en `/cuenta`.
 - 🌪️ **Lore**: la Grieta, Ralexa, Noira, el Big Onii-chan, las facciones y Ciudad Nueva McOndo (página estática; el elenco sigue en `/personajes`).
 
 Sitio publicado: https://hugofernandocolmenares.github.io/VengaJustiLolisAlvZNg/
@@ -28,6 +28,7 @@ npm ci
 npm start            # http://localhost:4200
 npm test -- --watch=false
 npm run test:rules   # emulador de Firestore; no toca el proyecto real
+npm run mcp          # conector de solo lectura para un agente (stdio)
 ```
 
 ## Build
@@ -73,6 +74,14 @@ supabase functions deploy vengajusti-upload --no-verify-jwt --project-ref ebhxbm
 ```
 
 Detalle de arquitectura, límites (1 GB en el plan gratis) y seguridad: [docs/files/imagenes-supabase.md](docs/files/imagenes-supabase.md).
+
+## Conector para agentes
+
+`npm run mcp` levanta un servidor MCP por stdio (`@modelcontextprotocol/sdk`). Solo lee. No vota y no escribe en Firestore.
+
+Herramientas: `list_posts`, `get_post`, `list_characters`, `get_lore_summary`, `list_award_categories`, `get_account`.
+
+Sin `FIREBASE_PROJECT_ID` y `FIREBASE_API_KEY` usa el catálogo demo (los mismos posts, categorías y el elenco de `lore.data.ts`). Los conteos salen solo si la categoría está cerrada. `get_account` pide un ID token de Firebase y, sin proyecto configurado, no devuelve perfil. No pongas una cuenta de servicio en este proceso.
 
 ## Documentation
 Review of the current Angular app (December 2026). These files are in English.

@@ -5,7 +5,8 @@ import {
   DocumentData, Firestore, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, increment, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import {
-  AlreadyVotedError, PendingAccountError, canParticipate, categoryImageProblem, categoryWriteProblem, contestPostId, postProblem, slug, tallyFrom, voteId,
+  AlreadyVotedError, MissingNicknameError, PendingAccountError, authorLabel, birthdayProblem, canParticipate,
+  categoryImageProblem, categoryWriteProblem, cleanBirthday, contestPostId, hasNickname, nicknameProblem, postProblem, slug, tallyFrom, voteId,
 } from '../../awards/domain';
 import { PostDraft } from '../../editorial/editorial.port';
 import { Backend } from './backend';
@@ -46,6 +47,8 @@ export class FirebaseBackend implements Backend {
         this.user.set({
           uid: account.uid,
           displayName: profile.displayName,
+          nickname: profile.nickname,
+          birthday: profile.birthday,
           email: profile.email,
           photoURL: profile.photoURL,
           isAdmin,
@@ -112,6 +115,7 @@ export class FirebaseBackend implements Backend {
   async castVote(year: number, categoryId: string, nominee: string) {
     const current = this.user();
     if (!current) throw new Error('Inicia sesión primero.');
+    if (!hasNickname(current)) throw new MissingNicknameError();
     if (!canParticipate(current)) throw new PendingAccountError();
     const tallyId = `${year}_${categoryId}`;
     const voteRef = doc(this.db, 'votes', voteId(year, categoryId, current.uid));
@@ -161,14 +165,14 @@ export class FirebaseBackend implements Backend {
         ...rest,
         contestYear,
         authorUid: typeof prevData?.['authorUid'] === 'string' ? prevData['authorUid'] : current.uid,
-        authorName: typeof prevData?.['authorName'] === 'string' ? prevData['authorName'] : current.displayName,
+        authorName: typeof prevData?.['authorName'] === 'string' ? prevData['authorName'] : authorLabel(current),
         createdAt: typeof prevData?.['createdAt'] === 'number' ? prevData['createdAt'] : Date.now(),
         ...(image ? { image } : prevImage ? { image: prevImage } : {}),
       });
       return id;
     }
     const created = await addDoc(collection(this.db, 'posts'), {
-      ...rest, authorUid: current.uid, authorName: current.displayName, createdAt: Date.now(),
+      ...rest, authorUid: current.uid, authorName: authorLabel(current), createdAt: Date.now(),
       ...(image ? { image } : {}),
     });
     return created.id;
@@ -208,6 +212,18 @@ export class FirebaseBackend implements Backend {
     });
     if (me.uid === uid) this.user.set({ ...me, status: 'approved' });
   }
+  async updateProfile(input: { nickname: string; birthday: string | null }) {
+    const me = this.user();
+    if (!me) throw new Error('Inicia sesión primero.');
+    const nickname = input.nickname.trim();
+    const nameProblem = nicknameProblem(nickname);
+    if (nameProblem) throw new Error(nameProblem);
+    const birthday = cleanBirthday(input.birthday);
+    const dateProblem = birthdayProblem(birthday);
+    if (dateProblem) throw new Error(dateProblem);
+    await updateDoc(doc(this.db, 'users', me.uid), { nickname, birthday });
+    this.user.set({ ...me, nickname, birthday });
+  }
 
   /**
    * Crea `users/{uid}` en `pending` si no existe. Si las reglas todavía no están
@@ -218,6 +234,8 @@ export class FirebaseBackend implements Backend {
       uid: account.uid,
       email: account.email ?? null,
       displayName: (account.displayName ?? 'Sin nombre').slice(0, 80) || 'Sin nombre',
+      nickname: '',
+      birthday: null,
       photoURL: account.photoURL ?? null,
       status: 'pending',
       createdAt: Date.now(),
@@ -243,6 +261,8 @@ function accountData(account: UserAccount) {
   return {
     email: account.email,
     displayName: account.displayName,
+    nickname: '',
+    birthday: null,
     photoURL: account.photoURL,
     status: 'pending' as const,
     createdAt: account.createdAt,
@@ -257,6 +277,8 @@ function asAccount(uid: string, data: DocumentData): UserAccount {
     uid,
     email: typeof data['email'] === 'string' ? data['email'] : null,
     displayName: typeof data['displayName'] === 'string' && data['displayName'] ? data['displayName'] : 'Sin nombre',
+    nickname: typeof data['nickname'] === 'string' ? data['nickname'] : '',
+    birthday: typeof data['birthday'] === 'string' && data['birthday'] && birthdayProblem(data['birthday']) == null ? data['birthday'] : null,
     photoURL: typeof data['photoURL'] === 'string' ? data['photoURL'] : null,
     status: status === 'approved' || status === 'rejected' || status === 'pending' ? status : 'pending',
     createdAt: typeof data['createdAt'] === 'number' ? data['createdAt'] : 0,

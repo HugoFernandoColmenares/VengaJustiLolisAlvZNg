@@ -16,9 +16,12 @@ import { IDENTITY } from './identity.port';
       <ul class="user-list">
         @for (u of roster.value() ?? []; track u.uid) {
           <li class="card card__body user">
-            <p><strong>{{ u.displayName }}</strong>
+            <p><strong>{{ u.nickname.trim() || 'Sin apodo' }}</strong>
               @if (u.uid === identity.user()?.uid) { <span class="badge">Admin</span> }
             </p>
+            @if (u.displayName && u.displayName !== u.nickname.trim()) {
+              <p class="hint">Google: {{ u.displayName }}</p>
+            }
             <p>{{ u.email || 'Sin correo' }}</p>
             <p><span class="badge">{{ label(u.status) }}</span></p>
             <div class="actions">

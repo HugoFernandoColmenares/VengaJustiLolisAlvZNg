@@ -1,12 +1,14 @@
 import { signal } from '@angular/core';
 import {
-  AlreadyVotedError, PendingAccountError, calendarNoonUtc, canParticipate, categoryImageProblem, categoryWriteProblem,
-  contestPostId, postProblem, slug, tallyFrom, voteId,
+  AlreadyVotedError, MissingNicknameError, PendingAccountError, authorLabel, birthdayProblem, calendarNoonUtc,
+  canParticipate, categoryImageProblem, categoryWriteProblem, cleanBirthday, contestPostId, hasNickname,
+  nicknameProblem, postProblem, slug, tallyFrom, voteId,
 } from '../../awards/domain';
 import { environment } from '../../../environments/environment';
 import { Backend } from './backend';
 import { PostDraft } from '../../editorial/editorial.port';
 import { DemoPersona } from '../../identity/identity.port';
+import { DEMO_CATEGORIES, DEMO_POSTS, DEMO_USERS, DEMO_VOTES } from './demo-public';
 import { AccountStatus, AppUser, Category, Post, UserAccount, Vote, VoteResult } from './models';
 
 const KEY = 'vjl-demo-db-v1';
@@ -18,47 +20,14 @@ interface Db {
   user: AppUser | null;
 }
 
-const year = environment.votingYear;
 const seededAt = calendarNoonUtc(2026, 0, 15);
-
-const pendingUser = (uid: string, displayName: string, email: string): UserAccount => ({
-  uid, email, displayName, photoURL: null, status: 'pending', createdAt: seededAt, approvedAt: null, approvedBy: null,
-});
 
 const seed = (): Db => ({
   user: null,
-  votes: {
-    '2026_admin-del-ano_user-kevin': { year: 2026, categoryId: 'admin-del-ano', uid: 'user-kevin', nominee: 'Feith Noir', createdAt: seededAt },
-    '2026_admin-del-ano_user-ralex': { year: 2026, categoryId: 'admin-del-ano', uid: 'user-ralex', nominee: 'Feith Noir', createdAt: seededAt },
-    '2026_admin-del-ano_user-yohane': { year: 2026, categoryId: 'admin-del-ano', uid: 'user-yohane', nominee: 'Ralex', createdAt: seededAt },
-  },
-  users: [
-    { uid: 'demo-user', email: 'dragonscuro@gmail.com', displayName: 'Admin de prueba', photoURL: null, status: 'approved', createdAt: seededAt, approvedAt: seededAt, approvedBy: 'console' },
-    pendingUser('user-kevin', 'Kevin', 'kevin@example.com'),
-    pendingUser('user-ralex', 'Ralex', 'ralex@example.com'),
-    pendingUser('user-yohane', 'Yohane', 'yohane@example.com'),
-  ],
-  categories: [
-    { id: 'miembro-del-ano', year, title: 'Miembro del Año', description: 'El alma (o el caos) del chat.', nominees: ['Feith Noir', 'Kevin', 'Ralex', 'Migueru-san', 'Yohane'], open: true, order: 1 },
-    { id: 'momento-destacado', year, title: 'Momento Destacado', description: 'Lo que nadie vio venir.', nominees: ['Propuesta 1', 'Propuesta 2', 'Propuesta 3'], open: true, order: 2 },
-    { id: 'admin-del-ano', year, title: 'Admin del Año', description: 'Quien manejó el caos con maestría. Esta categoría ya cerró: se ven los resultados.', nominees: ['Feith Noir', 'Ralex', 'Rue'], open: false, order: 3 },
-  ],
-  posts: [
-    {
-      id: 'premios-2026', title: 'Premios VengaJusti 2026', authorUid: 'demo-user', authorName: 'Sistema',
-      createdAt: calendarNoonUtc(2026, 10, 1), tags: ['premios', 'votacion'], contestYear: 2026,
-      body: 'Categorías y nominados de este año. Vota mientras la categoría siga abierta. Si ya cerró, aquí están los resultados.',
-    },
-    {
-      id: 'premios-2025', title: 'Premios VengaJusti 2025', authorUid: 'demo-user', authorName: 'Sistema',
-      createdAt: calendarNoonUtc(2025, 11, 20), tags: ['premios', 'resultados'], contestYear: 2025,
-      body: 'Resultados oficiales de 2025, con gráficos y la voz del pueblo. La votación de ese año ya cerró.',
-    },
-    {
-      id: 'bienvenida', title: 'Modo demo activo', authorUid: 'demo', authorName: 'Sistema', createdAt: calendarNoonUtc(2026, 9, 1), tags: ['demo'],
-      body: 'Este post vive solo en tu navegador (localStorage). Cuando se configure Firebase, los posts y votos serán compartidos por todo el grupo.',
-    },
-  ],
+  votes: structuredClone(DEMO_VOTES),
+  users: structuredClone(DEMO_USERS),
+  categories: structuredClone(DEMO_CATEGORIES).map(category => ({ ...category, year: environment.votingYear })),
+  posts: structuredClone(DEMO_POSTS),
 });
 
 /**
@@ -87,7 +56,7 @@ export class LocalBackend implements Backend {
         votes: parsed.votes ?? {},
         categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : base.categories,
         posts: [...missingContests, ...posts],
-        users: Array.isArray(parsed.users) && parsed.users.length ? parsed.users : base.users,
+        users: Array.isArray(parsed.users) && parsed.users.length ? parsed.users.map(normalizeAccount) : base.users,
       };
     } catch { /* sin storage */ }
     return base;
@@ -110,6 +79,8 @@ export class LocalBackend implements Backend {
       uid: persona.uid,
       email: persona.email,
       displayName: persona.displayName,
+      nickname: typeof existing?.nickname === 'string' ? existing.nickname : persona.displayName,
+      birthday: existing?.birthday ?? null,
       photoURL: existing?.photoURL ?? null,
       status: persona.status,
       createdAt: existing?.createdAt ?? seededAt,
@@ -191,7 +162,7 @@ export class LocalBackend implements Backend {
       const next: Post = {
         ...rest, id, contestYear,
         authorUid: prev?.authorUid ?? current.uid,
-        authorName: prev?.authorName ?? current.displayName,
+        authorName: prev?.authorName ?? authorLabel(current),
         createdAt: prev?.createdAt ?? Date.now(),
         ...(image ? { image } : prev?.image ? { image: prev.image } : {}),
       };
@@ -200,7 +171,7 @@ export class LocalBackend implements Backend {
       return id;
     }
     const id = `${slug(p.title)}-${Date.now().toString(36)}`;
-    this.db.posts = [...this.db.posts, { ...rest, ...(image ? { image } : {}), id, authorUid: current.uid, authorName: current.displayName, createdAt: Date.now() }];
+    this.db.posts = [...this.db.posts, { ...rest, ...(image ? { image } : {}), id, authorUid: current.uid, authorName: authorLabel(current), createdAt: Date.now() }];
     this.save();
     return id;
   }
@@ -246,6 +217,23 @@ export class LocalBackend implements Backend {
     const session = this.user();
     if (session?.uid === uid) this.user.set(toSession(next, session.isAdmin));
   }
+  async updateProfile(input: { nickname: string; birthday: string | null }) {
+    const me = this.requireUser();
+    const nickname = input.nickname.trim();
+    const nameProblem = nicknameProblem(nickname);
+    if (nameProblem) throw new Error(nameProblem);
+    const birthday = cleanBirthday(input.birthday);
+    const dateProblem = birthdayProblem(birthday);
+    if (dateProblem) throw new Error(dateProblem);
+    const index = this.db.users.findIndex(u => u.uid === me.uid);
+    const current = this.db.users[index];
+    if (!current) throw new Error('Esa cuenta no existe.');
+    const next: UserAccount = { ...current, nickname, birthday };
+    const users = [...this.db.users];
+    users[index] = next;
+    this.db.users = users;
+    this.setSession(toSession(next, me.isAdmin));
+  }
 
   private setSession(u: AppUser) { this.db.user = u; this.user.set(u); this.save(); }
   private upsertUser(account: UserAccount) {
@@ -256,6 +244,7 @@ export class LocalBackend implements Backend {
   private requireUser() { const u = this.user(); if (!u) throw new Error('Inicia sesión primero.'); return u; }
   private requireApproved() {
     const u = this.requireUser();
+    if (!hasNickname(u)) throw new MissingNicknameError();
     if (!canParticipate(u)) throw new PendingAccountError();
     return u;
   }
@@ -272,6 +261,8 @@ function toSession(account: UserAccount, isAdmin: boolean): AppUser {
   return {
     uid: account.uid,
     displayName: account.displayName,
+    nickname: account.nickname,
+    birthday: account.birthday,
     email: account.email,
     photoURL: account.photoURL,
     isAdmin,
@@ -286,9 +277,32 @@ function normalizeSession(user: AppUser | null): AppUser | null {
   return {
     uid: user.uid,
     displayName: user.displayName,
+    nickname: typeof user.nickname === 'string' ? user.nickname : user.displayName,
+    birthday: storedBirthday(user.birthday),
     email: user.email ?? null,
     photoURL: user.photoURL ?? null,
     isAdmin,
     status: isAdmin ? 'approved' : status,
+  };
+}
+
+function storedBirthday(value: string | null | undefined): string | null {
+  const birthday = cleanBirthday(value);
+  return birthdayProblem(birthday) ? null : birthday;
+}
+
+function normalizeAccount(raw: Partial<UserAccount>): UserAccount {
+  const displayName = raw.displayName || 'Sin nombre';
+  return {
+    uid: raw.uid ?? '',
+    email: raw.email ?? null,
+    displayName,
+    nickname: typeof raw.nickname === 'string' ? raw.nickname : displayName,
+    birthday: storedBirthday(raw.birthday),
+    photoURL: raw.photoURL ?? null,
+    status: raw.status === 'approved' || raw.status === 'rejected' || raw.status === 'pending' ? raw.status : 'pending',
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : seededAt,
+    approvedAt: typeof raw.approvedAt === 'number' ? raw.approvedAt : null,
+    approvedBy: typeof raw.approvedBy === 'string' ? raw.approvedBy : null,
   };
 }

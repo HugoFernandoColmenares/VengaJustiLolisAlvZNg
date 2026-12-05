@@ -14,6 +14,7 @@ describe('PendingAccount', () => {
     getIdToken: () => Promise.reject(new Error('demo')),
     listUsers: () => Promise.resolve([]),
     setUserStatus: () => Promise.resolve(),
+    updateProfile: () => Promise.resolve(),
   };
 
   beforeEach(() => {

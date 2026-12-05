@@ -62,7 +62,7 @@ supabase/functions/vengajusti-upload/
 
 The code does not name contexts. The behavior separates into five:
 
-1. **Identity.** Google or demo sign-in, `users/{uid}` with `pending | approved | rejected`, and `admins/{uid}` which is console-managed and always treated as approved. Demo `signInDemo()` signs in Kevin as pending, Yohane as rejected, or Ralex as an approved member. Each button sets that status, so approving Kevin in the roster does not turn the pending button into a voter.
+1. **Identity.** Google or demo sign-in, `users/{uid}` with `pending | approved | rejected`, and `admins/{uid}` which is console-managed and always treated as approved. The public name is `nickname` (1–40 characters, saved on `/cuenta`). `birthday` is optional `YYYY-MM-DD` and does not gate voting. `displayName` stays the Google name on the admin roster. A signed-in person with an empty nickname is sent to `/cuenta` once and cannot vote until they save one. Demo `signInDemo()` signs in Kevin as pending, Yohane as rejected, or Ralex as an approved member, each with a nickname. Kevin's birthday stays empty. Each button sets that status, so approving Kevin in the roster does not turn the pending button into a voter.
 2. **Awards.** A year has categories, nominees, one vote per user per category, and a tally. New votes increment `tallies/{id}/counts/{nominee}` without reading the total. That total is readable only after the category closes. 2025 stays an archive in `awards/`: `YearContest` renders `Awards2025Page` when that year has no live categories, and the home winners read the same `AWARDS_2025` list.
 3. **Editorial.** Posts. A contest post is a post whose id is `premios-{year}` and whose `contestYear` is set. Creating that post replaces the previous body for that year. The admin form can also edit a post in place and delete it after a second click. Categories work the same way: edit keeps the id, delete asks again on the row.
 4. **Lore.** Immutable copy and cast in `lore.data.ts`. Not a Firestore collection, on purpose: the Spanish architecture guide treats it as canon, not a CMS.
@@ -75,9 +75,9 @@ Types in `src/app/core/backend/models.ts` are Firestore-shaped interfaces. `vote
 | Collection | Document id | Writers |
 |---|---|---|
 | `admins/{uid}` | uid | Nobody from the client (`allow write: if false`) |
-| `users/{uid}` | uid | The user may create only `pending`. An admin may change `status`, `approvedAt`, `approvedBy` |
+| `users/{uid}` | uid | The user may create only `pending`, including an empty `nickname`. The owner may later change only `nickname` and `birthday`. An admin may change `status`, `approvedAt`, `approvedBy` |
 | `categories/{year}_{slug}` | year + slug | Admins. The client stores `slug` and `id: null`, then reads `slug` back as `Category.id` |
-| `votes/{year}_{categoryId}_{uid}` | composite | An approved user or admin, once, while the category is open and the nominee is in the list. No update or delete |
+| `votes/{year}_{categoryId}_{uid}` | composite | An approved user with a nickname, or an admin, once, while the category is open and the nominee is in the list. No update or delete |
 | `tallies/{year}_{categoryId}` | year + category | Legacy `counts` map, readable only when the category is closed. Clients no longer write it |
 | `tallies/{id}/counts/{nominee}` | nominee name | Same transaction as the vote, `n` increments by one. Readable only when the category is closed |
 | `posts/{id}` | auto id, or `premios-{year}` | Admins. Public read |

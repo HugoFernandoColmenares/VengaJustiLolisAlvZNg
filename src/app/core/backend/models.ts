@@ -39,7 +39,12 @@ export type AccountStatus = 'pending' | 'approved' | 'rejected';
 export interface UserAccount {
   uid: string;
   email: string | null;
+  /** Nombre de Google. La lista de admin lo conserva; el grupo ve `nickname`. */
   displayName: string;
+  /** Nombre público. Vacío hasta que la persona lo guarda en `/cuenta`. */
+  nickname: string;
+  /** `YYYY-MM-DD` o null. No decide quién vota. */
+  birthday: string | null;
   photoURL: string | null;
   status: AccountStatus;
   createdAt: number;
@@ -50,6 +55,8 @@ export interface UserAccount {
 export interface AppUser {
   uid: string;
   displayName: string;
+  nickname: string;
+  birthday: string | null;
   email: string | null;
   photoURL: string | null;
   isAdmin: boolean;

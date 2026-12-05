@@ -1,5 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, effect, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { IDENTITY } from './identity/identity.port';
 
 @Component({
@@ -10,6 +10,9 @@ import { IDENTITY } from './identity/identity.port';
     <a class="btn btn--dark skip-link" href="#contenido" (click)="skipToContent($event)">Saltar al contenido</a>
     <header class="site-header">
       <a routerLink="/" class="logo" (click)="menuOpen.set(false)">VengaJustiLolis <span>Alv Z</span></a>
+      @if (identity.user(); as u) {
+        <a routerLink="/cuenta" class="account-link" (click)="menuOpen.set(false)">{{ u.nickname.trim() || 'Tu cuenta' }}</a>
+      }
       <button class="menu-toggle" type="button" [attr.aria-expanded]="menuOpen()" aria-controls="menu-principal"
               (click)="menuOpen.update(v => !v)">
         <span aria-hidden="true">{{ menuOpen() ? '✕' : '☰' }}</span><span class="sr-only">Menú</span>
@@ -30,7 +33,7 @@ import { IDENTITY } from './identity/identity.port';
       } @else if (!u.isAdmin && u.status !== 'approved') {
         <p class="pending-bar" role="status">Tu cuenta está pendiente de aprobación. Puedes leer; votar sigue bloqueado.</p>
       } @else {
-        <p class="session-bar">{{ u.displayName }} <button class="btn" type="button" (click)="identity.signOut()">Cerrar sesión</button></p>
+        <p class="session-bar"><a routerLink="/cuenta">{{ u.nickname.trim() || u.displayName }}</a> <button class="btn" type="button" (click)="identity.signOut()">Cerrar sesión</button></p>
       }
     }
     <main id="contenido" tabindex="-1"><router-outlet /></main>
@@ -49,6 +52,9 @@ import { IDENTITY } from './identity/identity.port';
       transition: transform var(--bounce); line-height: .9; min-width: 0; }
     .logo:hover { transform: scale(1.05) skew(-5deg); }
     .logo span { color: var(--c-blue); }
+    .account-link { margin-left: auto; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-family: var(--f-retro); font-size: 1.6rem; color: #000; background: #fff; text-decoration: none;
+      border: 2px solid #000; padding: .4rem 1rem; }
     .menu-toggle { background: #000; color: var(--c-yellow); border: 0; min-width: 4.8rem; min-height: 4.8rem; font-size: 2.4rem; border-radius: 4px; cursor: pointer; }
     .nav { display: none; flex-direction: column; gap: 1.2rem; position: absolute; top: 100%; left: 0; right: 0; padding: 2rem;
       background: var(--c-yellow); border-bottom: var(--bw) solid #000; }
@@ -61,6 +67,7 @@ import { IDENTITY } from './identity/identity.port';
     }
     .demo-bar, .pending-bar, .session-bar { margin: 0; line-height: 1.2; text-align: center; font-family: var(--f-retro); font-size: 1.8rem; padding: .4rem 1rem; overflow-wrap: anywhere; }
     .session-bar { display: flex; gap: 1rem; justify-content: center; align-items: center; flex-wrap: wrap; background: #fff; border-bottom: var(--bw) solid #000; }
+    .session-bar a { color: inherit; }
     .session-bar .btn { min-height: 3.6rem; font-size: 1.6rem; }
     .demo-bar { background: #000; color: var(--c-yellow); }
     .pending-bar { background: var(--c-pink); color: #000; }
@@ -78,7 +85,24 @@ import { IDENTITY } from './identity/identity.port';
 })
 export class App {
   protected readonly identity = inject(IDENTITY);
+  private readonly router = inject(Router);
   protected readonly menuOpen = signal(false);
+  private accountPrompted = false;
+
+  constructor() {
+    effect(() => {
+      const ready = this.identity.ready();
+      const user = this.identity.user();
+      if (!ready || !user) {
+        if (!user) this.accountPrompted = false;
+        return;
+      }
+      if (user.nickname.trim() || this.accountPrompted) return;
+      this.accountPrompted = true;
+      if (this.router.url.split('?')[0] === '/cuenta') return;
+      void this.router.navigateByUrl('/cuenta');
+    });
+  }
   /** Con `<base href>` un enlace "#id" navegaría a la portada; enfocamos el <main> a mano. */
   protected skipToContent(ev: Event) {
     ev.preventDefault();

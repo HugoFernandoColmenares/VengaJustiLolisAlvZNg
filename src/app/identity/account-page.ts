@@ -1,0 +1,148 @@
+import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import { Meta, Title } from '@angular/platform-browser';
+import { AccountStatus } from '../core/backend/models';
+import { birthdayProblem, errorText, nicknameProblem } from '../awards/domain';
+import { applyPageMeta, restorePageMeta } from '../shared/page-meta';
+import { DemoSignIn } from './demo-sign-in';
+import { IDENTITY } from './identity.port';
+
+/** Perfil: el apodo es el nombre del grupo. El correo lo pone Google y no se edita. */
+@Component({
+  selector: 'app-account-page',
+  imports: [DemoSignIn],
+  template: `
+    <div class="container page stack">
+      <h1 class="page-title">Tu cuenta</h1>
+      @if (!identity.user()) {
+        <section class="card">
+          <h2 class="card__head">Entra con Google</h2>
+          <div class="card__body stack">
+            <p>El grupo usa Google. No hay contraseña: entras y confirmas quién eres. El apodo es el nombre que ven los demás. El correo no se cambia.</p>
+            @if (identity.kind === 'local') {
+              <p>Modo demo: estas cuentas solo viven en este navegador.</p>
+            }
+            <div class="actions">
+              <button class="btn btn--pink" type="button" (click)="identity.signIn()">
+                {{ identity.kind === 'local' ? 'Entrar como admin de prueba' : 'Iniciar sesión con Google' }}
+              </button>
+              <app-demo-sign-in />
+            </div>
+          </div>
+        </section>
+      } @else if (identity.user(); as u) {
+        <section class="card" aria-labelledby="perfil">
+          <h2 id="perfil" class="card__head pink">{{ u.nickname.trim() || 'Sin apodo' }}</h2>
+          <div class="card__body stack">
+            <div class="who">
+              @if (u.photoURL) {
+                <img [src]="u.photoURL" alt="" width="72" height="72">
+              } @else {
+                <span class="letter" aria-hidden="true">{{ initial(u) }}</span>
+              }
+              <div>
+                <p><span class="badge">{{ statusLabel(u.status) }}</span></p>
+                <p>{{ u.email || 'Sin correo' }}</p>
+                <p>{{ u.birthday || 'Sin fecha' }}</p>
+              </div>
+            </div>
+            @if (!u.nickname.trim()) {
+              <p class="notice">Guarda un apodo para terminar el registro. Sin apodo no se puede votar. La aprobación de un admin sigue siendo aparte.</p>
+            }
+            @if (notice()) { <p class="notice notice--ok" role="status">{{ notice() }}</p> }
+            @if (error()) { <p class="notice notice--error" role="alert">{{ error() }}</p> }
+            <form class="stack" (submit)="save($event)">
+              <div class="field">
+                <label for="apodo">Apodo</label>
+                <input id="apodo" name="nickname" required maxlength="40" autocomplete="nickname" [value]="nickname()" (input)="nickname.set(text($event))">
+              </div>
+              <div class="field">
+                <label for="cumple">Cumpleaños <span class="hint">opcional</span></label>
+                <input id="cumple" name="birthday" type="date" [value]="birthday()" (input)="birthday.set(text($event))">
+              </div>
+              <div class="actions">
+                <button class="btn btn--yellow" type="submit" [disabled]="busy() || !nickname().trim()">Guardar</button>
+                <button class="btn" type="button" (click)="identity.signOut()">Cerrar sesión</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      }
+    </div>
+  `,
+  styles: `
+    .actions { display: flex; flex-wrap: wrap; gap: 1rem; }
+    .who { display: flex; gap: 1.6rem; align-items: center; }
+    .who p { margin: 0 0 .6rem; overflow-wrap: anywhere; }
+    .who img, .letter { width: 7.2rem; height: 7.2rem; border: var(--bw) solid #000; object-fit: cover; flex: 0 0 auto; }
+    .letter { display: grid; place-items: center; background: var(--c-yellow); font-family: var(--f-display); font-size: 3.2rem; }
+    form { margin: 0; }
+  `,
+})
+export class AccountPage {
+  protected readonly identity = inject(IDENTITY);
+  protected readonly nickname = signal('');
+  protected readonly birthday = signal('');
+  protected readonly notice = signal('');
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+  private readonly title = inject(Title);
+  private readonly meta = inject(Meta);
+  private seen = '';
+
+  constructor() {
+    applyPageMeta(this.title, this.meta, {
+      title: 'Tu cuenta — VengaJustiLolis',
+      description: 'Tu apodo, tu correo y el estado de tu cuenta en VengaJustiLolis.',
+      path: '/cuenta',
+    });
+    inject(DestroyRef).onDestroy(() => restorePageMeta(this.title, this.meta));
+    effect(() => {
+      const u = this.identity.user();
+      const key = u ? `${u.uid}:${u.nickname}:${u.birthday ?? ''}` : '';
+      if (key === this.seen) return;
+      this.seen = key;
+      this.nickname.set(u?.nickname.trim() ? u.nickname : (u?.displayName ?? ''));
+      this.birthday.set(u?.birthday ?? '');
+    });
+  }
+
+  protected text(event: Event) {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected initial(user: { nickname: string; displayName: string }) {
+    const source = user.nickname.trim() || user.displayName;
+    return source.slice(0, 1).toUpperCase();
+  }
+
+  protected statusLabel(status: AccountStatus) {
+    if (status === 'approved') return 'Aprobada';
+    if (status === 'rejected') return 'Rechazada';
+    return 'Pendiente';
+  }
+
+  protected async save(event: Event) {
+    event.preventDefault();
+    this.notice.set('');
+    this.error.set('');
+    const name = nicknameProblem(this.nickname());
+    if (name) {
+      this.error.set(name);
+      return;
+    }
+    const date = birthdayProblem(this.birthday() || null);
+    if (date) {
+      this.error.set(date);
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await this.identity.updateProfile({ nickname: this.nickname(), birthday: this.birthday() || null });
+      this.notice.set('Cambios guardados.');
+    } catch (error: unknown) {
+      this.error.set(errorText(error, 'No se pudo guardar la cuenta.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

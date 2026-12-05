@@ -64,6 +64,8 @@ describe('LocalBackend', () => {
     await b.signOut();
     await b.signInPending!();
     expect(b.user()?.status).toBe('pending');
+    expect(b.user()?.nickname).toBe('Kevin');
+    expect(b.user()?.birthday).toBeNull();
     await expect(b.castVote(2026, cat.id, cat.nominees[0])).rejects.toThrow(/pendiente/);
     await b.signInDemo!('rejected');
     expect(b.user()).toMatchObject({ displayName: 'Yohane', status: 'rejected', isAdmin: false });
@@ -85,6 +87,7 @@ describe('LocalBackend', () => {
     await b.updatePost(id, { title: 'Editado', body: 'cuerpo', tags: ['lore'] });
     expect((await b.getPost(id))?.body).toBe('cuerpo');
     const extra = await b.createPost({ title: 'Bitácora', body: 'notas', tags: [] });
+    expect((await b.getPost(extra))?.authorName).toBe('Feith');
     await b.deletePost(extra);
     expect(await b.getPost(extra)).toBeNull();
     await b.deleteCategory(2026, 'momento-destacado');
@@ -122,6 +125,32 @@ describe('LocalBackend', () => {
     const closed = await b.tally(2026, 'admin-del-ano');
     expect(closed.map(row => row.name).sort()).toEqual(['Feith Noir', 'Ralex', 'Rue']);
     expect(closed.find(row => row.name === 'Rue')?.votes).toBe(0);
+  });
+
+  it('guarda el apodo sin tocar el nombre de Google y exige apodo para votar', async () => {
+    const b = new LocalBackend();
+    await b.signIn();
+    expect(b.user()?.birthday).toBe('1996-04-12');
+    await b.updateProfile({ nickname: 'Noir', birthday: null });
+    expect(b.user()).toMatchObject({ nickname: 'Noir', birthday: null, displayName: 'Admin de prueba' });
+    const row = (await b.listUsers()).find(u => u.uid === 'demo-user');
+    expect(row?.displayName).toBe('Admin de prueba');
+    expect(row?.nickname).toBe('Noir');
+    await expect(b.updateProfile({ nickname: ' ', birthday: null })).rejects.toThrow(/apodo/);
+    await expect(b.updateProfile({ nickname: 'Noir', birthday: '2020-02-31' })).rejects.toThrow(/fecha/);
+
+    localStorage.setItem('vjl-demo-db-v1', JSON.stringify({
+      user: {
+        uid: 'demo-user', displayName: 'Admin de prueba', nickname: '', birthday: null,
+        email: 'dragonscuro@gmail.com', photoURL: null, isAdmin: true, status: 'approved',
+      },
+      users: [{
+        uid: 'demo-user', email: 'dragonscuro@gmail.com', displayName: 'Admin de prueba', nickname: '', birthday: null,
+        photoURL: null, status: 'approved', createdAt: 1, approvedAt: 1, approvedBy: 'console',
+      }],
+    }));
+    const unnamed = new LocalBackend();
+    await expect(unnamed.castVote(2026, 'miembro-del-ano', 'Kevin')).rejects.toThrow(/apodo/);
   });
 
   it('las fechas de premios caen en el día previsto en Bogotá', async () => {

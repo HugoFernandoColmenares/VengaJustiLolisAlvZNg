@@ -2,7 +2,7 @@
 
 **VengaJustiLolis Alv Z** (`vengajusti`) is the group's site for annual awards, one-person-one-vote ballots, admin posts, and the static canon of La Grieta. It replaces two earlier static sites kept untouched under `legacy/`. The live site is GitHub Pages: `https://hugofernandocolmenares.github.io/VengaJustiLolisAlvZNg/`.
 
-This document describes the code as it is. The Spanish [guia-arquitectura.md](guia-arquitectura.md) remains the Firebase console checklist. [imagenes-supabase.md](imagenes-supabase.md) remains the image-upload note. [auditoria.md](auditoria.md) and [mejoras.md](mejoras.md) describe the older static sites, not this review. Findings against the current app are in [audit.md](audit.md).
+This document describes the code as it is. The Spanish [guia-arquitectura.md](guia-arquitectura.md) remains the Firebase console checklist. [imagenes-supabase.md](imagenes-supabase.md) remains the image-upload note. [mcp-escritura.md](mcp-escritura.md) is the operational guide for agent writes.
 
 ## Stack
 
@@ -13,7 +13,8 @@ This document describes the code as it is. The Spanish [guia-arquitectura.md](gu
 | Identity and data | Firebase Auth (Google) and Firestore on the Spark plan, behind the `Backend` interface |
 | No credentials | `LocalBackend` persists a seeded database in `localStorage` (`vjl-demo-db-v1`) |
 | Images | Browser-side WebP resize, then the Supabase Edge Function `vengajusti-upload`. Spark has no Firebase Storage |
-| Tests | Vitest via `ng test` (app) and `vitest.rules.config.ts` (Firestore rules, needs Java) |
+| Tests | Vitest via `ng test` (app), `npm run test:mcp` (connector) and `vitest.rules.config.ts` (Firestore rules, needs Java) |
+| Agent connector | `npm run mcp`: six read tools always on; write tools behind `MCP_WRITES_ENABLED=1` and an admin ID token |
 | Hosting | GitHub Actions builds `dist/vengajusti/browser` and publishes GitHub Pages. `scripts/spa-404.mjs` adds `404.html` and `.nojekyll` |
 | Node | 24. Angular 22 requires `^22.22.3`, `^24.15`, or `>=26` |
 
@@ -21,7 +22,7 @@ This document describes the code as it is. The Spanish [guia-arquitectura.md](gu
 
 ## Routes
 
-Defined in `src/app/app.routes.ts`. The shell in `src/app/app.ts` only links Inicio, Posts, and Lore. There is no route guard. Authorization is a template check plus backend methods plus Firestore rules.
+Defined in `src/app/app.routes.ts`. The shell in `src/app/app.ts` links Inicio, Posts, Lore, and Elenco. `/admin` uses `adminGuard`. Authorization is the guard, backend methods, and Firestore rules.
 
 | Path | Behavior |
 |---|---|
@@ -33,11 +34,12 @@ Defined in `src/app/app.routes.ts`. The shell in `src/app/app.ts` only links Ini
 | `/premios` | Redirects to `/posts/premios-2025` |
 | `/premios/:year` | Redirects to the contest post when `year` is four digits, otherwise `/posts` |
 | `/lore` | Static synopsis, gameplay, Ciudad Nueva McOndo |
-| `/personajes` | Cast and factions. Linked from Lore, not from the header |
-| `/admin` | Sign-in gate, then user approval, post form, category form. Hidden unless `user.isAdmin` |
+| `/personajes` | Cast and factions. Linked from the header |
+| `/cuenta` | Nickname (required to vote) and optional birthday |
+| `/admin` | Sign-in gate, then user approval, post form, category form. `adminGuard` sends non-admins to `/posts` |
 | `**` | Themed 404 |
 
-Document titles are static strings on the route. Every post, including a missing id, uses "Post — VengaJustiLolis". Open Graph and the canonical URL live only in `src/index.html` and always describe the homepage.
+Route titles are set on the route. A resolved post updates the document title from the post. Open Graph and the canonical URL live in `src/index.html`.
 
 ## Folder layout
 
@@ -54,6 +56,7 @@ src/app/
 src/environments/environment.ts
 firestore.rules, firestore.indexes.json, firebase.json
 supabase/functions/vengajusti-upload/
+mcp/                     read.mjs, write.mjs, auth.mjs, firestore-rest.mjs, media.mjs
 ```
 
 `shared/` no longer holds domain UI. The admin route only chooses the signed-out card, the non-admin refusal, or the three job components.
@@ -81,6 +84,7 @@ Types in `src/app/core/backend/models.ts` are Firestore-shaped interfaces. `vote
 | `tallies/{year}_{categoryId}` | year + category | Legacy `counts` map, readable only when the category is closed. Clients no longer write it |
 | `tallies/{id}/counts/{nominee}` | nominee name | Same transaction as the vote, `n` increments by one. Readable only when the category is closed |
 | `posts/{id}` | auto id, or `premios-{year}` | Admins. Public read |
+| `post_drafts/{draftId}` | `d-` + slug + hex | Admins only. MCP uploads land here until `publish_post_draft` |
 
 `environment.votingYear` (2026) is the only open year the admin UI edits. Historical 2025 results never round-trip through Firestore.
 
@@ -102,14 +106,14 @@ Firestore snapshots go through parsers (`asAccount`, `asCategory`, `asPost`) ins
 
 ## Security posture
 
-`firestore.rules` is the real authorization boundary, and `firestore.rules.spec.ts` covers the important write cases (10 tests): a user cannot self-approve, non-admins cannot write posts or categories, a vote is unique, closed categories and unknown nominees are rejected, and a tally cannot be invented without a vote.
+`firestore.rules` is the real authorization boundary, and `firestore.rules.spec.ts` covers the important write cases: a user cannot self-approve, non-admins cannot write posts, categories or drafts, a vote is unique, closed categories and unknown nominees are rejected, and a tally cannot be invented without a vote.
 
 What Phase 2 closed, and what is still open:
 
 - Tally reads require the matching category to be closed. A vote increments `tallies/{id}/counts/{nominee}` and does not read the total.
 - Category writes require string nominees (max 30, 80 characters, no `.` `/` `*` `[` `]` `~`), a boolean `open`, an integer `order`, and an image that is absent or an https URL on the Supabase public prefix. The admin form disables save and explains why.
 - Post `update` for an admin still has no field checks. Create does, and the form sets `maxlength` 20000 on the body.
-- `deploy.yml` publishes rules and indexes on `main` when `FIREBASE_SERVICE_ACCOUNT` is set. Without that secret the job skips and the manual `firebase deploy` remains the production step. This machine has no Java runtime, so `npm run test:rules` was not executed here. CI runs it.
+- `deploy.yml` publishes rules and indexes on `main` when `FIREBASE_SERVICE_ACCOUNT` is set. Without that secret the job skips and the manual `firebase deploy` remains the production step. `post_drafts` is admin-only; until those rules are published, the MCP draft tools fail with a clear message and never write into `posts`.
 - `/admin` waits until the session is known. Anonymous visitors see the sign-in card. A signed-in non-admin is sent to `/posts`. Writes still depend on the rules.
 - `FirebaseBackend.setUserStatus` forces the in-memory session to `approved` when an admin updates their own user document, regardless of the status just written. Admins are already treated as approved via `admins/{uid}`, so the UI hides it.
 
@@ -117,7 +121,7 @@ Image upload verifies a Firebase ID token with Google's JWKS and then reads `adm
 
 ## Build and test
 
-`npm test -- --watch=false` covers the local backend, image policy, the 2025 fragment URL, rejected versus pending copy, and the hidden chart while a category is open. `npm run test:rules` covers the tally read and the nominee checks; it needs Java 21.
+`npm test -- --watch=false` covers the local backend, image policy, the 2025 fragment URL, rejected versus pending copy, and the hidden chart while a category is open. `npm run test:mcp` covers the read connector and the write tools with a mocked `fetch`. `npm run test:rules` covers the tally read, the nominee checks and `post_drafts`; it needs Java 21 or newer. If `java` on the PATH is older, `scripts/test-rules.mjs` looks for a newer JDK.
 
 `npm run build` completes with an initial payload of about 296 kB raw / 84 kB transferred, and the Firebase chunk lazy. No budget error. The production base href is `/VengaJustiLolisAlvZNg/`.
 
@@ -130,4 +134,4 @@ npm test -- --watch=false
 npm run build
 ```
 
-Firebase against a real project needs `.env` and `npm run env:local`, then `git restore src/environments/environment.ts` before committing. This audit used demo mode so every route and role could be clicked without credentials.
+Firebase against a real project needs `.env` and `npm run env:local`, then `git restore src/environments/environment.ts` before committing. Demo mode is enough to walk every public route without credentials.

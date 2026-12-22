@@ -15,7 +15,7 @@
 ## Estructura de carpetas
 ```
 ├─ .github/workflows/      deploy.yml (main → Pages) y ci.yml (PRs)
-├─ docs/files/             auditoría, mejoras, guías
+├─ docs/files/             guías de arquitectura, diseño, imágenes y MCP
 ├─ docs/screenshots/       capturas antes (a-*, b-*) y después (new-*)
 ├─ legacy/awards/          sitio original de premios (HTML/CSS/JS)
 ├─ legacy/lore/            sitio original de lore (copia de FeithNoir/vengajustilolisalvz)

@@ -16,7 +16,7 @@ type FirebaseConfig = Record<string, string>;
 
 /**
  * Backend real: Firebase Auth (Google) + Firestore. Plan Spark (gratis).
- * Colecciones: users, categories, votes, tallies, posts, admins. Ver firestore.rules.
+ * Colecciones: users, categories, votes, tallies, posts, post_drafts, admins. Ver firestore.rules.
  * El conteo nuevo vive en `tallies/{id}/counts/{nominado}` para poder sumar sin leer el total mientras la categoría sigue abierta.
  * El mapa viejo de `tallies/{id}.counts`, si existe, se suma al cerrar.
  */

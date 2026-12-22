@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, runTransaction, increment } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, runTransaction, increment } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 
 const PROJECT = 'demo-vengajusti';
@@ -230,6 +230,44 @@ describe('posts', () => {
   });
 });
 
+describe('post_drafts', () => {
+  const draftId = 'd-borrador-3f9a1c2e';
+
+  it('anónimo, pendiente y aprobado no leen ni escriben borradores', async () => {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), `post_drafts/${draftId}`), draft('admin1'));
+    });
+    const anon = testEnv.unauthenticatedContext().firestore();
+    const pending = testEnv.authenticatedContext('pendiente', { email: 'pendiente@example.com' }).firestore();
+    const approved = testEnv.authenticatedContext('aprobada', { email: 'aprobada@example.com' }).firestore();
+    for (const db of [anon, pending, approved]) {
+      await assertFails(getDoc(doc(db, `post_drafts/${draftId}`)));
+      await assertFails(getDocs(collection(db, 'post_drafts')));
+      await assertFails(setDoc(doc(db, 'post_drafts/d-ajeno-aaaaaaaa'), draft('alice')));
+      await assertFails(updateDoc(doc(db, `post_drafts/${draftId}`), { title: 'Hack', updatedAt: 2 }));
+      await assertFails(deleteDoc(doc(db, `post_drafts/${draftId}`)));
+    }
+  });
+
+  it('un admin crea, lista, actualiza y borra un borrador válido', async () => {
+    const admin = testEnv.authenticatedContext('admin1', { email: 'admin@example.com' }).firestore();
+    await assertSucceeds(setDoc(doc(admin, `post_drafts/${draftId}`), draft('admin1')));
+    await assertSucceeds(getDoc(doc(admin, `post_drafts/${draftId}`)));
+    await assertSucceeds(getDocs(collection(admin, 'post_drafts')));
+    await assertSucceeds(updateDoc(doc(admin, `post_drafts/${draftId}`), { title: 'Borrador editado', updatedAt: 2 }));
+    await assertSucceeds(deleteDoc(doc(admin, `post_drafts/${draftId}`)));
+  });
+
+  it('rechaza authorUid ajeno, título largo, cuerpo vacío, imagen fuera del bucket y campos extra', async () => {
+    const admin = testEnv.authenticatedContext('admin1', { email: 'admin@example.com' }).firestore();
+    await assertFails(setDoc(doc(admin, 'post_drafts/d-uid-aaaaaaaa'), draft('otra')));
+    await assertFails(setDoc(doc(admin, 'post_drafts/d-titulo-aaaaaaaa'), { ...draft('admin1'), title: 'x'.repeat(141) }));
+    await assertFails(setDoc(doc(admin, 'post_drafts/d-vacio-aaaaaaaa'), { ...draft('admin1'), body: '' }));
+    await assertFails(setDoc(doc(admin, 'post_drafts/d-foto-aaaaaaaa'), { ...draft('admin1'), image: 'https://cdn.example/a.webp' }));
+    await assertFails(setDoc(doc(admin, 'post_drafts/d-extra-aaaaaaaa'), { ...draft('admin1'), extra: true }));
+  });
+});
+
 function profile(email: string, displayName: string, status: 'pending' | 'approved' | 'rejected') {
   return {
     email,
@@ -252,6 +290,23 @@ function post(authorUid: string) {
     authorUid,
     authorName: 'Admin',
     createdAt: 1_700_000_000_000,
+  };
+}
+
+function draft(authorUid: string) {
+  return {
+    title: 'Borrador MCP',
+    body: 'Texto privado hasta publicar.',
+    tags: ['mcp'],
+    image: null,
+    contestYear: null,
+    targetPostId: null,
+    authorUid,
+    authorName: 'Admin',
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_000_000,
+    publishedPostId: null,
+    publishedAt: null,
   };
 }
 

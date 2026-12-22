@@ -221,5 +221,33 @@ service cloud.firestore {
         && (!('contestYear' in request.resource.data) || request.resource.data.contestYear == null || request.resource.data.contestYear is int);
       allow update, delete: if isAdmin();
     }
+
+    // Borradores de posts subidos por el MCP. Solo admins; nunca públicos.
+    match /post_drafts/{draftId} {
+      function draftOk() {
+        return request.resource.data.keys().hasOnly([
+            'title', 'body', 'tags', 'image', 'contestYear', 'targetPostId',
+            'authorUid', 'authorName', 'createdAt', 'updatedAt', 'publishedPostId', 'publishedAt'
+          ])
+          && request.resource.data.title is string && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 140
+          && request.resource.data.body is string && request.resource.data.body.size() > 0
+          && request.resource.data.body.size() <= 20000
+          && request.resource.data.tags is list
+          && (!('image' in request.resource.data) || request.resource.data.image == null
+              || (request.resource.data.image is string
+                  && request.resource.data.image.matches('^https://ebhxbmtmrayolmlkdsom\\.supabase\\.co/storage/v1/object/public/vengajusti/.*')))
+          && (!('contestYear' in request.resource.data) || request.resource.data.contestYear == null
+              || request.resource.data.contestYear is int)
+          && request.resource.data.updatedAt is int;
+      }
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && draftOk()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.createdAt is int;
+      allow update: if isAdmin() && draftOk()
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
   }
 }

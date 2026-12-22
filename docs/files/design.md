@@ -1,8 +1,8 @@
 # Design
 
-The visual system is a printed-comic / fanzine treatment of a WhatsApp group that became a shared RPG. It is inherited from the old awards site and implemented as CSS variables in `src/styles.scss`, with the rest of the styling inside each component. No separate design skill (such as an "impeccable" critique skill) is installed in this environment. This note describes the system that is actually in the code, then the art direction the audit recommends. Taste findings with severity are in [audit.md](audit.md).
+The visual system is a printed-comic / fanzine treatment of a WhatsApp group that became a shared RPG. It is inherited from the old awards site and implemented as CSS variables in `src/styles.scss`, with the rest of the styling inside each component. This note describes the system that is actually in the code.
 
-The older Spanish [guia-diseno.md](guia-diseno.md) matches the tokens below. It claims AA contrast for every text color. Measured values on the running app do not meet that claim for white text on `--c-pink`.
+The Spanish [guia-diseno.md](guia-diseno.md) matches the tokens below. Pink buttons and the pending bar use black text on `--c-pink` so the contrast stays at AA.
 
 ## Principles that the CSS actually enforces
 

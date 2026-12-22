@@ -7,10 +7,11 @@
     "build": "ng build && node scripts/spa-404.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-vengajusti \"vitest run --config vitest.rules.config.ts\"",
+    "test:rules": "node scripts/test-rules.mjs",
     "serve:dist": "node scripts/serve-dist.mjs",
     "env:local": "node --env-file-if-exists=.env scripts/inject-firebase-env.mjs",
-    "mcp": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env mcp/server.mjs"
+    "mcp": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env mcp/server.mjs",
+    "test:mcp": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test mcp/read.test.mjs mcp/write.test.mjs"
   },
   "private": true,
   "packageManager": "npm@11.19.1",

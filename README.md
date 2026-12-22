@@ -27,8 +27,9 @@ Este repo fusiona dos sitios anteriores de [FeithNoir](https://github.com/FeithN
 npm ci
 npm start            # http://localhost:4200
 npm test -- --watch=false
-npm run test:rules   # emulador de Firestore; no toca el proyecto real
-npm run mcp          # conector de solo lectura para un agente (stdio)
+npm run test:rules   # emulador de Firestore; pide Java 21+; no toca el proyecto real
+npm run mcp          # conector para un agente (stdio). Lee siempre; escribe solo si MCP_WRITES_ENABLED=1
+npm run test:mcp     # pruebas del conector (lectura y escritura)
 ```
 
 ## Build
@@ -77,25 +78,26 @@ Detalle de arquitectura, límites (1 GB en el plan gratis) y seguridad: [docs/fi
 
 ## Conector para agentes
 
-`npm run mcp` levanta un servidor MCP por stdio (`@modelcontextprotocol/sdk`). Solo lee. No vota y no escribe en Firestore.
+`npm run mcp` levanta un servidor MCP por stdio (`@modelcontextprotocol/sdk`). Lee siempre. Escribe solo si `MCP_WRITES_ENABLED=1` y hay un token de admin en `.env`. No vota.
 
-Herramientas: `list_posts`, `get_post`, `list_characters`, `get_lore_summary`, `list_award_categories`, `get_account`.
+Lectura: `list_posts`, `get_post`, `list_characters`, `get_lore_summary`, `list_award_categories`, `get_account`.
 
-Sin `FIREBASE_PROJECT_ID` y `FIREBASE_API_KEY` usa el catálogo demo (los mismos posts, categorías y el elenco de `lore.data.ts`). Los conteos salen solo si la categoría está cerrada. `get_account` pide un ID token de Firebase y, sin proyecto configurado, no devuelve perfil. No pongas una cuenta de servicio en este proceso.
+Escritura (apagada por defecto): `get_write_status`, `list_post_drafts`, `get_post_draft`, `create_post_draft`, `update_post_draft`, `delete_post_draft`, `publish_post_draft`, `unpublish_post`, `save_award_category`, `set_award_category_open`, `upload_image`, `delete_image`.
+
+Los posts nuevos quedan en `post_drafts`, visibles solo para admins. Publicar es otra llamada con `confirm: true`. Las categorías nuevas nacen cerradas. Las reglas de Firestore siguen mandando: el proceso usa el ID token del admin, no una cuenta de servicio.
+
+Sin `FIREBASE_PROJECT_ID` y `FIREBASE_API_KEY` la lectura usa el catálogo demo (los mismos posts, categorías y el elenco de `lore.data.ts`) y la escritura se niega. Los conteos salen solo si la categoría está cerrada. `get_account` pide un ID token de Firebase y, sin proyecto configurado, no devuelve perfil. Cómo sacar el refresh token y el flujo de publicación: [docs/files/mcp-escritura.md](docs/files/mcp-escritura.md).
 
 ## Documentation
-Review of the current Angular app (December 2026). These files are in English.
+Current notes for the Angular app. Architecture and design stay in English; the operational guides stay in Spanish.
 
-- [Audit](docs/files/audit.md) — findings ranked Critical, High, Medium, Low, with file evidence and screenshots
-- [Improvement plan](docs/files/improvement-plan.md) — Phase 1 quick wins, Phase 2 structure and security, Phase 3 design refresh, Phase 4 later
-- [Architecture](docs/files/architecture.md) — routes, domain boundaries, folder layout, typing, what `shared/` actually holds
-- [Design](docs/files/design.md) — the comic system as implemented, and the art direction for the refresh
+- [Architecture](docs/files/architecture.md) — routes, domain boundaries, folder layout, typing, MCP write path
+- [Design](docs/files/design.md) — the comic system as implemented
 - [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `contest-rejected-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
 
-## Documentación anterior
+## Documentación
 - [Imágenes en Supabase Storage](docs/files/imagenes-supabase.md)
-- [Auditoría de los sitios originales](docs/files/auditoria.md) — los dos sitios estáticos, no esta revisión
-- [Lista de mejoras](docs/files/mejoras.md)
+- [Escritura de contenido por MCP](docs/files/mcp-escritura.md) — interruptor, refresh token, borradores y publicación
 - [Guía de arquitectura](docs/files/guia-arquitectura.md) — checklist de Firebase en español; el mapa actual del código está en [architecture.md](docs/files/architecture.md)
 - [Guía de diseño](docs/files/guia-diseno.md) — tokens en español; el sistema medido está en [design.md](docs/files/design.md)
 

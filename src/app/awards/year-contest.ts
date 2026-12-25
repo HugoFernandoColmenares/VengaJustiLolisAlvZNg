@@ -4,12 +4,14 @@ import { DemoSignIn } from '../identity/demo-sign-in';
 import { IDENTITY } from '../identity/identity.port';
 import { PendingAccount } from '../identity/pending-account';
 import { AWARDS } from './awards.port';
-import { Awards2025Page, settleAwardFragment } from './awards-2025';
+import { Awards2025Page, awardFragmentHref, scrollToAwardFragment, settleAwardFragment } from './awards-2025';
 import { BarChart } from './bar-chart';
-import { AlreadyVotedError, PendingAccountError, canVote, errorText, hasNickname } from './domain';
+import { AlreadyVotedError, PendingAccountError, canVote, categoryIsOpen, choiceModeOf, errorText, hasNickname } from './domain';
 import { WinnerSlab } from './winner-slab';
-import { VoteResult } from '../core/backend/models';
+import { Category, VoteResult } from '../core/backend/models';
 import { httpsImageUrl } from '../media/image-optimize.data';
+import { SITE } from '../site/site.port';
+import { comicHero } from '../shared/comic-fill';
 
 @Component({
   selector: 'app-year-contest',
@@ -19,7 +21,16 @@ import { httpsImageUrl } from '../media/image-optimize.data';
       <app-awards-2025 />
     } @else {
       <div class="stack">
-        <p class="kicker">Un voto por categoría. Cuando cierra, aquí quedan los resultados.</p>
+        <p class="kicker">Un voto por categoría. El voto es definitivo: no se puede cambiar después.</p>
+
+        @if (openCount() > 0) {
+          <p class="notice" role="status">{{ votedCount() }} de {{ openCount() }} votadas</p>
+          <nav class="jump" aria-label="Categorías de este año">
+            @for (c of data.value()?.categories ?? []; track c.id) {
+              <a class="btn" [href]="fragmentHref(c.id)" (click)="go($event, c.id)">{{ c.title }}</a>
+            }
+          </nav>
+        }
 
         @if (openCount() > 0) {
           @if (identity.user(); as u) {
@@ -44,31 +55,47 @@ import { httpsImageUrl } from '../media/image-optimize.data';
         @if (message(); as m) { <p class="notice" [class.notice--error]="m.error" [class.notice--ok]="!m.error" role="status">{{ m.text }}</p> }
 
         @if (data.value(); as d) {
-          @for (c of d.categories; track c.id) {
+          @for (c of d.categories; track c.id; let i = $index) {
             <section class="card" [id]="c.id" [attr.aria-labelledby]="'c-' + c.id">
-              <h2 class="card__head" [id]="'c-' + c.id">{{ c.title }}</h2>
+              <h2 class="card__head hero" [id]="'c-' + c.id" [style.background-image]="hero(c, i)">{{ c.title }}</h2>
               <div class="card__body">
                 @if (cover(c.image); as src) { <img class="cover" [src]="src" [alt]="'Portada de ' + c.title"> }
                 <p>{{ c.description }}</p>
-                @if (!c.open) {
+                <p class="hint">{{ choiceModeOf(c) === 'multiple' ? 'Puedes marcar varias opciones.' : 'Elige una sola opción.' }}</p>
+                @if (!isOpen(c)) {
                   <app-winner-slab [label]="tied(d.tallies[c.id]) ? 'Empate' : 'Resultado'" [name]="winner(d.tallies[c.id])" />
                   <app-bar-chart [results]="d.tallies[c.id] ?? []" [label]="'Resultados de ' + c.title" />
                 } @else if (d.mine[c.id]; as voted) {
-                  <p class="notice notice--ok">✅ Ya votaste por <strong>{{ voted }}</strong>.</p>
+                  <p class="stamp">Votado</p>
+                  <p class="notice notice--ok">Ya votaste por <strong>{{ voted.join(', ') }}</strong>.</p>
                 } @else {
                   <fieldset [disabled]="busy() || !allowed()">
-                    <legend class="sr-only">Elige tu nominado para {{ c.title }}</legend>
+                    <legend class="sr-only">Elige para {{ c.title }}</legend>
+                    @if (!allowed()) { <p class="notice">Inicia sesión para marcar.</p> }
                     <div class="options">
                       @for (n of c.nominees; track n) {
                         <label class="option">
-                          <input type="radio" [name]="c.id" [value]="n" (change)="pick(c.id, n)" [checked]="picked()[c.id] === n">
+                          @if (choiceModeOf(c) === 'multiple') {
+                            <input type="checkbox" [name]="c.id" [value]="n" (change)="toggle(c.id, n, $event)" [checked]="pickedMulti(c.id, n)">
+                          } @else {
+                            <input type="radio" [name]="c.id" [value]="n" (change)="pick(c.id, n)" [checked]="picked()[c.id]?.[0] === n">
+                          }
                           @if (photo(c.nomineeImages, n); as src) { <img [src]="src" alt="" width="48" height="48"> }
                           <span>{{ n }}</span>
                         </label>
                       }
                     </div>
-                    <button class="btn btn--yellow" type="button" [disabled]="!picked()[c.id] || !allowed()"
-                            aria-label="Confirmar voto. No se puede cambiar después." (click)="vote(c.id)">Confirmar voto</button>
+                    <p class="hint">Al confirmar, el voto no se puede cambiar.</p>
+                    @if (confirming() === c.id) {
+                      <p class="notice">Vas a votar por <strong>{{ (picked()[c.id] ?? []).join(', ') }}</strong>. ¿Confirmas?</p>
+                      <div class="actions">
+                        <button class="btn btn--yellow" type="button" (click)="vote(c.id)">Sí, confirmar voto</button>
+                        <button class="btn" type="button" (click)="confirming.set(null)">Cancelar</button>
+                      </div>
+                    } @else {
+                      <button class="btn btn--yellow" type="button" [disabled]="!(picked()[c.id]?.length) || !allowed()"
+                              (click)="confirming.set(c.id)">Confirmar voto</button>
+                    }
                   </fieldset>
                 }
               </div>
@@ -82,17 +109,19 @@ import { httpsImageUrl } from '../media/image-optimize.data';
   `,
   styles: `
     .center { text-align: center; }
-    .actions { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
+    .actions, .jump { display: flex; flex-wrap: wrap; gap: 1rem; }
+    .jump { justify-content: center; }
+    .jump .btn { font-size: 1.6rem; min-height: 4.4rem; }
     fieldset { border: 0; padding: 0; margin: 0; }
-    fieldset:disabled { opacity: .6; }
-    fieldset:disabled .option { cursor: not-allowed; }
-    .options { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); margin-bottom: 2rem; }
+    .options { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); margin-bottom: 1.6rem; }
     .option { display: flex; align-items: center; gap: 1rem; border: var(--bw) solid #000; padding: 1rem 1.4rem; background: #fff; cursor: pointer; font-weight: 700; min-height: 4.8rem; overflow-wrap: anywhere; }
     .option:has(input:checked) { background: var(--c-yellow); box-shadow: var(--sh-sm); }
     .option input { width: 2rem; height: 2rem; accent-color: #000; flex: 0 0 auto; }
     .option img, .cover { object-fit: cover; border: 2px solid #000; }
     .option img { width: 4.8rem; height: 4.8rem; }
     .cover { width: 100%; max-height: 24rem; border-width: var(--bw); margin-bottom: 1.6rem; }
+    .hero { color: #fff; text-shadow: 2px 2px 0 #000; background-size: cover; background-position: center; min-height: 8rem; }
+    .stamp { display: inline-block; font-family: var(--f-display); border: var(--bw) solid #000; padding: .2rem 1rem; background: var(--c-yellow); transform: rotate(-4deg); }
     app-winner-slab { display: block; margin-bottom: 1.6rem; }
   `,
 })
@@ -100,11 +129,14 @@ export class YearContest {
   readonly year = input.required<number>();
   protected readonly identity = inject(IDENTITY);
   private readonly awards = inject(AWARDS);
-  protected readonly picked = signal<Record<string, string>>({});
+  private readonly site = inject(SITE);
+  protected readonly picked = signal<Record<string, string[]>>({});
+  protected readonly confirming = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly message = signal<{ text: string; error: boolean } | null>(null);
   protected readonly allowed = computed(() => canVote(this.identity.user()));
   protected readonly named = computed(() => hasNickname(this.identity.user()));
+  protected readonly choiceModeOf = choiceModeOf;
 
   protected readonly data = resource({
     params: () => ({
@@ -114,20 +146,26 @@ export class YearContest {
       admin: this.identity.user()?.isAdmin ?? false,
     }),
     loader: async ({ params }) => {
-      const categories = await this.awards.listCategories(params.year);
-      if (params.year === 2025 && categories.length === 0) {
-        return { archive: true, categories: [], mine: {} as Record<string, string>, tallies: {} as Record<string, VoteResult[]> };
+      const archive = await this.site.getAwardsArchive(params.year);
+      const categories = (await this.awards.listCategories(params.year)).filter(c => !c.archived);
+      if (archive && categories.length === 0) {
+        return { archive: true, categories: [], mine: {} as Record<string, string[]>, tallies: {} as Record<string, VoteResult[]> };
       }
       const mine = await this.awards.myVotes(params.year);
       const tallies: Record<string, VoteResult[]> = {};
       await Promise.all(categories.map(async category => {
-        if (!category.open) tallies[category.id] = await this.awards.tally(params.year, category.id);
+        if (!categoryIsOpen(category)) tallies[category.id] = await this.awards.tally(params.year, category.id);
       }));
       return { archive: false, categories, mine, tallies };
     },
   });
 
-  protected readonly openCount = computed(() => this.data.value()?.categories.filter(c => c.open).length ?? 0);
+  protected readonly openCount = computed(() => this.data.value()?.categories.filter(c => categoryIsOpen(c)).length ?? 0);
+  protected readonly votedCount = computed(() => {
+    const d = this.data.value();
+    if (!d) return 0;
+    return d.categories.filter(c => categoryIsOpen(c) && d.mine[c.id]?.length).length;
+  });
 
   constructor() {
     let settled = false;
@@ -141,7 +179,17 @@ export class YearContest {
     });
   }
 
+  protected fragmentHref(id: string): string {
+    return awardFragmentHref(location.pathname, id);
+  }
+  protected go(e: Event, id: string) {
+    e.preventDefault();
+    scrollToAwardFragment(id);
+    history.replaceState(null, '', `${location.pathname}#${id}`);
+  }
+  protected isOpen(c: Category) { return categoryIsOpen(c); }
   protected cover(url: string | null | undefined) { return httpsImageUrl(url); }
+  protected hero(c: Category, i: number) { return comicHero(httpsImageUrl(c.image), i); }
   protected photo(images: { name: string; image: string }[] | undefined, name: string) {
     return httpsImageUrl(images?.find(item => item.name === name)?.image);
   }
@@ -157,15 +205,26 @@ export class YearContest {
   protected login() {
     this.identity.signIn().catch((error: unknown) => this.message.set({ text: errorText(error, 'No se pudo entrar.'), error: true }));
   }
-  protected pick(cat: string, n: string) { this.picked.update(p => ({ ...p, [cat]: n })); }
+  protected pick(cat: string, n: string) { this.picked.update(p => ({ ...p, [cat]: [n] })); this.confirming.set(null); }
+  protected pickedMulti(cat: string, n: string) { return this.picked()[cat]?.includes(n) ?? false; }
+  protected toggle(cat: string, n: string, event: Event) {
+    const on = (event.target as HTMLInputElement).checked;
+    this.picked.update(p => {
+      const current = new Set(p[cat] ?? []);
+      if (on) current.add(n); else current.delete(n);
+      return { ...p, [cat]: [...current] };
+    });
+    this.confirming.set(null);
+  }
   protected async vote(cat: string) {
-    const n = this.picked()[cat];
-    if (!n || !this.allowed()) return;
+    const picks = this.picked()[cat] ?? [];
+    if (!picks.length || !this.allowed()) return;
     this.busy.set(true);
     this.message.set(null);
     try {
-      await this.awards.castVote(this.year(), cat, n);
-      this.message.set({ text: `¡Voto registrado por ${n}!`, error: false });
+      await this.awards.castVote(this.year(), cat, picks);
+      this.message.set({ text: `Voto registrado por ${picks.join(', ')}.`, error: false });
+      this.confirming.set(null);
     } catch (error: unknown) {
       const text = error instanceof AlreadyVotedError || error instanceof PendingAccountError
         ? error.message

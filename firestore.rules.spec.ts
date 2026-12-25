@@ -47,25 +47,25 @@ beforeEach(async () => {
 describe('users', () => {
   it('deja crear solo el propio doc en pending', async () => {
     const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
-    await assertSucceeds(setDoc(doc(alice, 'users/alice'), profile('alice@example.com', 'Alice', 'pending')));
-    await assertFails(setDoc(doc(alice, 'users/alice-2'), profile('alice@example.com', 'Alice', 'pending')));
-    await assertFails(setDoc(doc(alice, 'users/alice'), profile('alice@example.com', 'Alice', 'approved')));
-    await assertFails(setDoc(doc(alice, 'users/otra'), profile('alice@example.com', 'Alice', 'pending')));
+    await assertSucceeds(setDoc(doc(alice, 'users/alice'), newAccount('alice@example.com', 'Alice')));
+    await assertFails(setDoc(doc(alice, 'users/alice-2'), newAccount('alice@example.com', 'Alice')));
+    await assertFails(setDoc(doc(alice, 'users/alice'), { ...newAccount('alice@example.com', 'Alice'), status: 'approved' }));
+    await assertFails(setDoc(doc(alice, 'users/otra'), newAccount('alice@example.com', 'Alice')));
   });
 
   it('niega el alta si el email no es el del token o sobra un campo', async () => {
     const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com', picture: 'https://img.example/a.png' }).firestore();
-    await assertFails(setDoc(doc(alice, 'users/alice'), profile('otra@example.com', 'Alice', 'pending')));
-    await assertFails(setDoc(doc(alice, 'users/alice'), { ...profile('alice@example.com', 'Alice', 'pending'), isAdmin: true }));
+    await assertFails(setDoc(doc(alice, 'users/alice'), newAccount('otra@example.com', 'Alice')));
+    await assertFails(setDoc(doc(alice, 'users/alice'), { ...newAccount('alice@example.com', 'Alice'), isAdmin: true }));
     await assertSucceeds(setDoc(doc(alice, 'users/alice'), {
-      ...profile('alice@example.com', 'Alice', 'pending'),
+      ...newAccount('alice@example.com', 'Alice'),
       photoURL: 'https://img.example/a.png',
     }));
   });
 
   it('cada quien lee su doc; la lista y el doc ajeno solo los ve un admin', async () => {
     const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
-    await setDoc(doc(alice, 'users/alice'), profile('alice@example.com', 'Alice', 'pending'));
+    await setDoc(doc(alice, 'users/alice'), newAccount('alice@example.com', 'Alice'));
     await assertSucceeds(getDoc(doc(alice, 'users/alice')));
     await assertFails(getDoc(doc(alice, 'users/pendiente')));
     await assertFails(getDocs(collection(alice, 'users')));
@@ -81,7 +81,7 @@ describe('users', () => {
 
   it('el usuario no cambia su estado; el admin sí, y no otros campos', async () => {
     const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
-    await setDoc(doc(alice, 'users/alice'), profile('alice@example.com', 'Alice', 'pending'));
+    await setDoc(doc(alice, 'users/alice'), newAccount('alice@example.com', 'Alice'));
     await assertFails(updateDoc(doc(alice, 'users/alice'), { status: 'approved', approvedAt: 2, approvedBy: 'alice' }));
 
     const admin = testEnv.authenticatedContext('admin1', { email: 'admin@example.com' }).firestore();
@@ -101,6 +101,8 @@ describe('users', () => {
     await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'a'.repeat(41), birthday: null }));
     await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: ' Ali', birthday: null }));
     await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: 'ayer' }));
+    await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: '2099-01-01' }));
+    await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: '9999-99-99' }));
     await assertFails(updateDoc(doc(alice, 'users/alice'), { nickname: 'Ali', birthday: null, status: 'approved' }));
   });
 
@@ -268,12 +270,28 @@ describe('post_drafts', () => {
   });
 });
 
+function newAccount(email: string, displayName: string) {
+  return {
+    email,
+    displayName,
+    photoURL: null,
+    status: 'pending' as const,
+    role: 'user' as const,
+    createdAt: 1_700_000_000_000,
+    nickname: '',
+    birthday: null,
+    approvedAt: null,
+    approvedBy: null,
+  };
+}
+
 function profile(email: string, displayName: string, status: 'pending' | 'approved' | 'rejected') {
   return {
     email,
     displayName,
     photoURL: null,
     status,
+    role: 'user' as const,
     createdAt: 1_700_000_000_000,
     nickname: displayName,
     birthday: null,

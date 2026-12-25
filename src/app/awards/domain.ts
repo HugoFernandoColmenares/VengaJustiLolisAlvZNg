@@ -1,4 +1,4 @@
-import { AppUser, Post, VoteResult } from '../core/backend/models';
+import { AppUser, Category, ChoiceMode, Post, VoteResult } from '../core/backend/models';
 
 /** Mediodía UTC: el día del calendario se conserva en America/Bogota (UTC−5). */
 export function calendarNoonUtc(year: number, monthIndex: number, day: number): number {
@@ -48,7 +48,49 @@ export function birthdayProblem(value: string | null): string | null {
   if (!year || !month || !day) return 'Esa fecha no existe.';
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return 'Esa fecha no existe.';
+  if (year < 1900 || year > 2099) return 'El año tiene que estar entre 1900 y 2099.';
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  if (date.getTime() >= todayUtc) return 'El cumpleaños no puede ser hoy ni una fecha futura.';
   return null;
+}
+
+export function formatBirthday(value: string | null | undefined): string {
+  if (!value) return 'Sin fecha';
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) return value;
+  return new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(Date.UTC(year, month - 1, day));
+}
+
+export function choiceModeOf(category: Pick<Category, 'choiceMode'>): ChoiceMode {
+  return category.choiceMode === 'multiple' ? 'multiple' : 'single';
+}
+
+/** Abierta, no archivada y dentro de la ventana de fechas si las hay. */
+export function categoryIsOpen(category: Category, now = Date.now()): boolean {
+  if (!category.open || category.archived) return false;
+  if (category.opensAt != null && now < category.opensAt) return false;
+  if (category.closesAt != null && now >= category.closesAt) return false;
+  return true;
+}
+
+export function voteChoices(vote: { nominee: string; nominees?: string[] }): string[] {
+  if (vote.nominees?.length) return vote.nominees;
+  return vote.nominee ? [vote.nominee] : [];
+}
+
+export function toDatetimeLocal(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms)) return '';
+  const date = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function fromDatetimeLocal(value: string): number | null {
+  const text = value.trim();
+  if (!text) return null;
+  const ms = new Date(text).getTime();
+  return Number.isFinite(ms) ? ms : null;
 }
 
 export function cleanBirthday(value: string | null | undefined): string | null {
@@ -115,11 +157,33 @@ export function categoryWriteProblem(input: {
   open: boolean;
   order: number;
   image?: string | null;
+  choiceMode?: ChoiceMode;
+  opensAt?: number | null;
+  closesAt?: number | null;
 }): string | null {
   if (!input.title.trim()) return 'La categoría necesita un título.';
   if (typeof input.open !== 'boolean') return 'La votación tiene que estar abierta o cerrada.';
   if (!Number.isInteger(input.order)) return 'El orden tiene que ser un número entero.';
+  if (input.choiceMode != null && input.choiceMode !== 'single' && input.choiceMode !== 'multiple') {
+    return 'El tipo de respuesta tiene que ser selección única o múltiple.';
+  }
+  if (input.opensAt != null && !Number.isFinite(input.opensAt)) return 'La fecha de inicio no es válida.';
+  if (input.closesAt != null && !Number.isFinite(input.closesAt)) return 'La fecha de fin no es válida.';
+  if (input.opensAt != null && input.closesAt != null && input.closesAt <= input.opensAt) {
+    return 'La fecha de fin tiene que ser posterior a la de inicio.';
+  }
   return nomineeProblem(input.nominees) ?? categoryImageProblem(input.image);
+}
+
+export function firestoreErrorText(error: unknown, fallback: string): string {
+  const code = typeof error === 'object' && error && 'code' in error ? String((error as { code: unknown }).code) : '';
+  if (code === 'permission-denied' || code === 'firestore/permission-denied') {
+    return 'No hay permiso para guardar. Si acabas de entrar, reintenta el registro. Si el problema sigue, las reglas de Firebase pueden estar desactualizadas.';
+  }
+  if (code === 'unavailable' || code === 'firestore/unavailable') {
+    return 'No hay conexión con el servidor. Inténtalo otra vez.';
+  }
+  return errorText(error, fallback);
 }
 
 export function postProblem(input: { title: string; body: string }): string | null {

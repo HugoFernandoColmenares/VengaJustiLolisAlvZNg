@@ -1,7 +1,9 @@
 import { EnvironmentProviders, inject, makeEnvironmentProviders, provideAppInitializer } from '@angular/core';
 import { AWARDS } from '../../awards/awards.port';
 import { EDITORIAL } from '../../editorial/editorial.port';
+import { FORUM } from '../../forum/forum.port';
 import { IDENTITY } from '../../identity/identity.port';
+import { SITE } from '../../site/site.port';
 import { environment } from '../../../environments/environment';
 import { BackendHolder } from './backend-holder';
 import { LocalBackend } from './local-backend';
@@ -16,6 +18,8 @@ export function provideBackend(): EnvironmentProviders {
     { provide: IDENTITY, useFactory: () => inject(BackendHolder).backend },
     { provide: AWARDS, useFactory: () => inject(BackendHolder).backend },
     { provide: EDITORIAL, useFactory: () => inject(BackendHolder).backend },
+    { provide: SITE, useFactory: () => inject(BackendHolder).backend },
+    { provide: FORUM, useFactory: () => inject(BackendHolder).backend },
     provideAppInitializer(async () => {
       const holder = inject(BackendHolder);
       if (environment.firebase.apiKey) {

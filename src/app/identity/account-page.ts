@@ -1,13 +1,13 @@
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { AccountStatus } from '../core/backend/models';
-import { birthdayProblem, errorText, nicknameProblem } from '../awards/domain';
+import { birthdayProblem, firestoreErrorText, formatBirthday, nicknameProblem } from '../awards/domain';
 import { applyPageMeta, restorePageMeta } from '../shared/page-meta';
 import { DemoSignIn } from './demo-sign-in';
 import { IDENTITY } from './identity.port';
 import { signInErrorText } from './sign-in-error';
+import { FORUM } from '../forum/forum.port';
 
-/** Perfil: el apodo es el nombre del grupo. El correo lo pone Google y no se edita. */
 @Component({
   selector: 'app-account-page',
   imports: [DemoSignIn],
@@ -35,19 +35,23 @@ import { signInErrorText } from './sign-in-error';
           </div>
         </section>
       } @else if (identity.user(); as u) {
-        <section class="card" aria-labelledby="perfil">
+        <section class="card carnet" aria-labelledby="perfil">
           <h2 id="perfil" class="card__head pink">{{ u.nickname.trim() || 'Sin apodo' }}</h2>
           <div class="card__body stack">
+            @if (u.registrationError) {
+              <p class="notice notice--error" role="alert">{{ u.registrationError }}</p>
+              <button class="btn" type="button" (click)="retry()">Reintentar registro</button>
+            }
             <div class="who">
-              @if (u.photoURL) {
-                <img [src]="u.photoURL" alt="" width="72" height="72">
+              @if (u.photoURL && !photoFailed()) {
+                <img [src]="u.photoURL" alt="" width="72" height="72" (error)="photoFailed.set(true)">
               } @else {
                 <span class="letter" aria-hidden="true">{{ initial(u) }}</span>
               }
               <div>
                 <p><span class="badge">{{ statusLabel(u.status) }}</span></p>
                 <p>{{ u.email || 'Sin correo' }}</p>
-                <p>{{ u.birthday || 'Sin fecha' }}</p>
+                <p>{{ formatBirthday(u.birthday) }}</p>
               </div>
             </div>
             @if (!u.nickname.trim()) {
@@ -58,11 +62,19 @@ import { signInErrorText } from './sign-in-error';
             <form class="stack" (submit)="save($event)">
               <div class="field">
                 <label for="apodo">Apodo</label>
-                <input id="apodo" name="nickname" required maxlength="40" autocomplete="nickname" [value]="nickname()" (input)="nickname.set(text($event))">
+                <input id="apodo" name="nickname" required maxlength="40" autocomplete="nickname" [value]="nickname()"
+                       [attr.aria-invalid]="nameError() ? 'true' : null" (input)="nickname.set(text($event))">
+                @if (nameError()) { <span class="hint">{{ nameError() }}</span> }
               </div>
               <div class="field">
                 <label for="cumple">Cumpleaños <span class="hint">opcional</span></label>
-                <input id="cumple" name="birthday" type="date" [value]="birthday()" (input)="birthday.set(text($event))">
+                <input id="cumple" name="birthday" type="date" [value]="birthday()"
+                       [attr.aria-invalid]="dateError() ? 'true' : null" (input)="birthday.set(text($event))">
+                @if (dateError()) { <span class="hint">{{ dateError() }}</span> }
+              </div>
+              <div class="field">
+                <label for="firma">Firma del foro <span class="hint">opcional, hasta 200 caracteres</span></label>
+                <textarea id="firma" maxlength="200" [value]="signature()" (input)="signature.set(text($event))"></textarea>
               </div>
               <div class="actions">
                 <button class="btn btn--yellow" type="submit" [disabled]="busy() || !nickname().trim()">Guardar</button>
@@ -76,25 +88,30 @@ import { signInErrorText } from './sign-in-error';
   `,
   styles: `
     .actions { display: flex; flex-wrap: wrap; gap: 1rem; }
-    @media (max-width: 520px) { .actions { flex-direction: column; align-items: stretch; } }
-    .speech { font-family: var(--f-retro); font-size: 2.2rem; background: var(--c-yellow); border: var(--bw) solid #000; box-shadow: var(--sh-sm); padding: .6rem 1.2rem; margin: 0; display: inline-block; transform: rotate(-1deg); }
+    @media (max-width: 599px) { .actions { flex-direction: column; align-items: stretch; } }
+    .speech { font-family: var(--f-body); font-size: 1.7rem; background: var(--c-yellow); border: var(--bw) solid #000; box-shadow: var(--sh-sm); padding: .6rem 1.2rem; margin: 0; display: inline-block; }
     .g-mark { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border: 2px solid #000; background: #fff; font-family: var(--f-display); font-size: 1.8rem; line-height: 1; }
     .who { display: flex; gap: 1.6rem; align-items: center; flex-wrap: wrap; }
     .who p { margin: 0 0 .6rem; overflow-wrap: anywhere; }
     .who img, .letter { width: 7.2rem; height: 7.2rem; border: var(--bw) solid #000; object-fit: cover; flex: 0 0 auto; }
     .letter { display: grid; place-items: center; background: var(--c-yellow); font-family: var(--f-display); font-size: 3.2rem; }
     form { margin: 0; }
+    .carnet { max-width: 64rem; margin: 0 auto; }
   `,
 })
 export class AccountPage {
   protected readonly identity = inject(IDENTITY);
+  private readonly forum = inject(FORUM);
   protected readonly nickname = signal('');
   protected readonly birthday = signal('');
+  protected readonly signature = signal('');
   protected readonly notice = signal('');
   protected readonly error = signal('');
   protected readonly signInError = signal('');
   protected readonly busy = signal(false);
   protected readonly signingIn = signal(false);
+  protected readonly photoFailed = signal(false);
+  protected readonly formatBirthday = formatBirthday;
   private readonly title = inject(Title);
   private readonly meta = inject(Meta);
   private seen = '';
@@ -111,25 +128,28 @@ export class AccountPage {
       const key = u ? `${u.uid}:${u.nickname}:${u.birthday ?? ''}` : '';
       if (key === this.seen) return;
       this.seen = key;
-      this.nickname.set(u?.nickname.trim() ? u.nickname : (u?.displayName ?? ''));
+      this.photoFailed.set(false);
+      const google = (u?.displayName ?? '').slice(0, 40);
+      this.nickname.set(u?.nickname.trim() ? u.nickname : google);
       this.birthday.set(u?.birthday ?? '');
+      if (u) void this.forum.getPublicProfile(u.uid).then(p => this.signature.set(p?.signature ?? '')).catch(() => undefined);
     });
   }
 
   protected text(event: Event) {
-    return (event.target as HTMLInputElement).value;
+    return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
   }
-
   protected initial(user: { nickname: string; displayName: string }) {
     const source = user.nickname.trim() || user.displayName;
     return source.slice(0, 1).toUpperCase();
   }
-
   protected statusLabel(status: AccountStatus) {
     if (status === 'approved') return 'Aprobada';
     if (status === 'rejected') return 'Rechazada';
     return 'Pendiente';
   }
+  protected nameError() { return this.nickname().trim() ? nicknameProblem(this.nickname()) : null; }
+  protected dateError() { return birthdayProblem(this.birthday() || null); }
 
   protected async enter() {
     this.signInError.set('');
@@ -141,6 +161,9 @@ export class AccountPage {
     } finally {
       this.signingIn.set(false);
     }
+  }
+  protected retry() {
+    this.identity.retryRegistration().catch((error: unknown) => this.error.set(firestoreErrorText(error, 'No se pudo reintentar el registro.')));
   }
 
   protected async save(event: Event) {
@@ -160,9 +183,16 @@ export class AccountPage {
     this.busy.set(true);
     try {
       await this.identity.updateProfile({ nickname: this.nickname(), birthday: this.birthday() || null });
+      const u = this.identity.user();
+      if (u && (u.isAdmin || u.status === 'approved')) {
+        await this.forum.savePublicProfile({
+          signature: this.signature(),
+          birthdayMD: this.birthday() ? this.birthday().slice(5) : null,
+        }).catch(() => undefined);
+      }
       this.notice.set('Cambios guardados.');
     } catch (error: unknown) {
-      this.error.set(errorText(error, 'No se pudo guardar la cuenta.'));
+      this.error.set(firestoreErrorText(error, 'No se pudo guardar la cuenta.'));
     } finally {
       this.busy.set(false);
     }

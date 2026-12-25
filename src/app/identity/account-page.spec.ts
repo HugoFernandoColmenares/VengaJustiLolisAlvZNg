@@ -3,11 +3,17 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AppUser } from '../core/backend/models';
 import { IDENTITY, IdentityPort } from './identity.port';
+import { FORUM, ForumPort } from '../forum/forum.port';
 import { AccountPage } from './account-page';
+
+const forum = {
+  getPublicProfile: async () => null,
+  savePublicProfile: async () => undefined,
+} as unknown as ForumPort;
 
 const kevin: AppUser = {
   uid: 'user-kevin', displayName: 'Kevin', nickname: 'Kevin', birthday: null,
-  email: 'kevin@example.com', photoURL: null, isAdmin: false, status: 'pending',
+  email: 'kevin@example.com', photoURL: null, isAdmin: false, isStaff: false, role: 'user', status: 'pending', registrationError: null,
 };
 
 function identityFor(user: AppUser | null, updateProfile = async () => undefined, kind: IdentityPort['kind'] = 'local'): IdentityPort {
@@ -21,6 +27,8 @@ function identityFor(user: AppUser | null, updateProfile = async () => undefined
     getIdToken: () => Promise.reject(new Error('demo')),
     listUsers: () => Promise.resolve([]),
     setUserStatus: () => Promise.resolve(),
+    setUserRole: () => Promise.resolve(),
+    retryRegistration: () => Promise.resolve(),
     updateProfile,
   };
 }
@@ -30,7 +38,7 @@ describe('AccountPage', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [AccountPage],
-      providers: [provideZonelessChangeDetection(), provideRouter([]), { provide: IDENTITY, useValue: port }],
+      providers: [provideZonelessChangeDetection(), provideRouter([]), { provide: IDENTITY, useValue: port }, { provide: FORUM, useValue: forum }],
     });
     const fixture = TestBed.createComponent(AccountPage);
     await fixture.whenStable();

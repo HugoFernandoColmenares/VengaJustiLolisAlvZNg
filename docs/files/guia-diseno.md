@@ -61,7 +61,7 @@ Borde `--bw: 3px`. Sombras: `--sh-sm` 3/3, `--sh` 6/6, `--sh-lg` 10/10 (hover).
 |---|---|
 | < 768 px | Una columna, sin inclinaciones, menú hamburguesa (≥48 px), CTA apilados |
 | 768–1023 px | Rejillas de 2 columnas, inclinaciones activas, aún menú hamburguesa |
-| ≥ 1024 px | Menú horizontal (Inicio, Posts, Lore) |
+| ≥ 1024 px | Menú horizontal (Inicio, Posts, Lore, Elenco, Foro, Entrar) |
 | ≥ 1100 px | Personajes en 4 columnas, ganadores en 3 |
 Nunca debe existir scroll horizontal (verificado con Playwright a 360/768/1366/1920).
 
@@ -70,15 +70,15 @@ Nunca debe existir scroll horizontal (verificado con Playwright a 360/768/1366/1
 1. Inicio → "Votar Premios 2026" → `/posts/premios-2026`. `/votar` redirige al mismo post.
 2. Sin sesión: tarjeta para entrar (Google en producción; en demo, admin de prueba o cuenta pendiente).
 3. Cuenta pendiente o rechazada: pantalla "Tu cuenta está pendiente de aprobación". Puede leer el post; no vota.
-4. Por categoría abierta: elegir un nominado (radio) → "Confirmar voto" (deshabilitado hasta elegir).
-5. Éxito: aviso verde "¡Voto registrado por X!" y la tarjeta cambia a "Ya votaste por X" + conteo parcial.
+4. Por categoría abierta: elegir un nominado (radio) o varios (casillas, si la pregunta es múltiple) → "Confirmar voto" (deshabilitado hasta elegir).
+5. Éxito: aviso verde "Voto registrado por X." y la tarjeta cambia a "Ya votaste por X".
 6. Si ya había votado: aviso rojo "Ya votaste en esta categoría este año." El voto no se puede cambiar.
 7. Categoría cerrada: caja amarilla con el resultado y el gráfico. No pide sesión.
 
 **Posts**
 1. `/posts`: lista cronológica (más nuevo primero) con fecha en formato es-CO, autor, extracto y "Leer más". El post de premios lleva la etiqueta "Premios {año}".
 2. `/posts/:id`: artículo con saltos de línea respetados, etiquetas y, si tiene año, la votación o los resultados.
-3. Admin: botón "+ Nuevo post" → `/admin`. Título ≤140, contenido, etiquetas, año de premios opcional y portada. Al publicar navega al post.
+3. Admin o editor: botón "+ Nuevo post" → `/admin/blog`. Título ≤140, contenido, etiquetas, año de premios opcional y portada. Al editar un post de premios, el admin ve también las preguntas de ese año.
 
 **Admin de categorías y usuarios**
-`/admin` → **Usuarios** (aprobar, rechazar, revocar) y "Categoría 2026": título, descripción, nominados (uno por línea), orden y si la votación sigue abierta. Cada categoría del año tiene un botón para abrirla o cerrarla.
+`/admin/usuarios` aprueba, rechaza, revoca y cambia el rol. `/admin/votaciones` crea o edita cada pregunta: título, descripción, selección única o múltiple, opciones (una por línea), inicio, fin, orden y si la votación sigue abierta. Archivar pide confirmación.

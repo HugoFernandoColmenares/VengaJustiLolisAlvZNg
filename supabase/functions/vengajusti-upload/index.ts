@@ -78,10 +78,20 @@ async function verifyFirebaseUid(token: string): Promise<string> {
 /** 200 en `admins/{uid}` (las reglas dejan leer el propio doc). 404 = autenticado, pero no admin. */
 async function isAdmin(uid: string, token: string): Promise<'yes' | 'no' | 'unauthorized' | 'error'> {
   try {
-    const res = await fetch(firestoreAdminUrl(uid), { headers: { authorization: `Bearer ${token}` } });
+    const headers = { authorization: `Bearer ${token}` };
+    const res = await fetch(firestoreAdminUrl(uid), { headers });
     if (res.status === 200) return 'yes';
-    if (res.status === 404 || res.status === 403) return 'no';
     if (res.status === 401) return 'unauthorized';
+    const userUrl = firestoreAdminUrl(uid).replace('/admins/', '/users/');
+    const user = await fetch(userUrl, { headers });
+    if (user.status === 401) return 'unauthorized';
+    if (user.ok) {
+      const fields = ((await user.json()) as { fields?: Record<string, { stringValue?: string }> }).fields ?? {};
+      const status = fields['status']?.stringValue;
+      const role = fields['role']?.stringValue;
+      if (status === 'approved' && (role === 'admin' || role === 'editor')) return 'yes';
+    }
+    if (res.status === 404 || res.status === 403) return 'no';
     return 'error';
   } catch {
     return 'error';

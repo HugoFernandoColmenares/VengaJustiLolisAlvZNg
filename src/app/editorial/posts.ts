@@ -11,7 +11,7 @@ import { httpsImageUrl } from '../media/image-optimize.data';
   template: `
     <div class="container page stack">
       <h1 class="page-title">Posts del grupo</h1>
-      @if (identity.user()?.isAdmin) { <p class="center"><a class="btn btn--pink" routerLink="/admin">+ Nuevo post</a></p> }
+      @if (identity.user()?.isStaff) { <p class="center"><a class="btn btn--pink" routerLink="/admin/blog">+ Nuevo post</a></p> }
       @if (posts.isLoading()) { <p class="notice" role="status">Cargando posts…</p> }
       @if (posts.error()) { <p class="notice notice--error" role="alert">No se pudieron cargar los posts.</p> }
       <ul class="list">

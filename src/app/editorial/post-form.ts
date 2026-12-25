@@ -1,15 +1,17 @@
 import { Component, inject, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { CategoryForm } from '../awards/category-form';
 import { errorText } from '../awards/domain';
 import { Post } from '../core/backend/models';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { ImageField } from '../media/image-field';
 import { EDITORIAL } from './editorial.port';
+import { IDENTITY } from '../identity/identity.port';
 
 @Component({
   selector: 'app-post-form',
-  imports: [FormsModule, ImageField],
+  imports: [FormsModule, ImageField, CategoryForm],
   template: `
     <div class="stack">
       <form class="card card__body" (ngSubmit)="save()" #pf="ngForm">
@@ -23,7 +25,7 @@ import { EDITORIAL } from './editorial.port';
         <div class="field">
           <label for="py">Año de premios (opcional)</label>
           <input id="py" name="pyear" type="number" min="2000" max="2100" [(ngModel)]="post.contestYear" placeholder="2026">
-          <span class="hint">Si lo llenas al publicar, el post usa el id premios-AÑO. Al editar, el id no cambia.</span>
+          <span class="hint">Si lo llenas, el post muestra la encuesta de ese año. Al editar puedes cambiar el año, el tipo de pregunta y las fechas.</span>
         </div>
         <app-image-field label="Portada del post" folder="posts" [url]="post.image" (urlChange)="post.image = $event" (busyChange)="onBusy($event)" />
         <div class="actions">
@@ -32,19 +34,27 @@ import { EDITORIAL } from './editorial.port';
         </div>
       </form>
 
+      @if (surveyYear(); as year) {
+        @if (identity.user()?.isAdmin) {
+          <app-category-form [year]="year" />
+        }
+      }
+
       <section class="card card__body" aria-labelledby="posts-admin">
         <h2 id="posts-admin" class="section-title">Posts publicados</h2>
         <ul class="rows">
           @for (p of posts.value() ?? []; track p.id) {
             <li class="row">
-              <span><strong>{{ p.title }}</strong></span>
+              <span><strong>{{ p.title }}</strong>@if (p.contestYear) { · Premios {{ p.contestYear }} }</span>
               <span class="actions">
                 <button class="btn" type="button" (click)="edit(p)">Editar</button>
-                @if (armed() === p.id) {
-                  <button class="btn btn--pink" type="button" (click)="remove(p)">Sí, borrar</button>
-                  <button class="btn" type="button" (click)="armed.set(null)">No</button>
-                } @else {
-                  <button class="btn" type="button" (click)="armed.set(p.id)">Borrar</button>
+                @if (identity.user()?.isAdmin) {
+                  @if (armed() === p.id) {
+                    <button class="btn btn--pink" type="button" (click)="remove(p)">Sí, borrar</button>
+                    <button class="btn" type="button" (click)="armed.set(null)">No</button>
+                  } @else {
+                    <button class="btn" type="button" (click)="armed.set(p.id)">Borrar</button>
+                  }
                 }
               </span>
             </li>
@@ -62,6 +72,7 @@ import { EDITORIAL } from './editorial.port';
 })
 export class PostForm {
   private readonly editorial = inject(EDITORIAL);
+  protected readonly identity = inject(IDENTITY);
   private readonly router = inject(Router);
   protected readonly err = signal('');
   protected readonly msg = signal('');
@@ -75,6 +86,10 @@ export class PostForm {
     loader: () => this.editorial.listPosts(),
   });
 
+  protected surveyYear(): number | null {
+    const year = this.post.contestYear ? Number(this.post.contestYear) : null;
+    return year && year >= 2000 && year <= 2100 ? year : null;
+  }
   protected onBusy(active: boolean) { this.uploads.update(n => Math.max(0, n + (active ? 1 : -1))); }
 
   protected edit(item: Post) {
@@ -107,7 +122,7 @@ export class PostForm {
       body: this.post.body.trim(),
       tags: this.post.tags.split(',').map(t => t.trim()).filter(Boolean),
       image,
-      ...(contestYear ? { contestYear } : {}),
+      contestYear,
     };
     const id = this.editing();
     try {

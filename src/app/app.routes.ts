@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
 import { environment } from '../environments/environment';
-import { adminGuard } from './identity/admin.guard';
+import { roleGuard, staffGuard } from './identity/admin.guard';
 
 const contestRedirect = (year: string, fragment: string | null) => {
   if (!/^\d{4}$/.test(year)) return '/posts';
@@ -18,6 +18,24 @@ export const routes: Routes = [
   { path: 'posts', title: 'Posts — VengaJustiLolis', loadComponent: () => import('./editorial/posts').then(m => m.PostsPage) },
   { path: 'posts/:id', title: 'Post — VengaJustiLolis', loadComponent: () => import('./editorial/post-detail').then(m => m.PostDetailPage) },
   { path: 'cuenta', title: 'Tu cuenta — VengaJustiLolis', loadComponent: () => import('./identity/account-page').then(m => m.AccountPage) },
-  { path: 'admin', title: 'Admin — VengaJustiLolis', canActivate: [adminGuard], loadComponent: () => import('./pages/admin').then(m => m.AdminPage) },
+  { path: 'foro', title: 'Foro — VengaJustiLolis', loadComponent: () => import('./forum/forum-pages').then(m => m.ForumIndexPage) },
+  { path: 'foro/:boardId', title: 'Tablero — Foro VJL', loadComponent: () => import('./forum/forum-pages').then(m => m.ForumBoardPage) },
+  { path: 'foro/:boardId/:threadId', title: 'Tema — Foro VJL', loadComponent: () => import('./forum/forum-pages').then(m => m.ForumThreadPage) },
+  {
+    path: 'admin',
+    title: 'Admin — VengaJustiLolis',
+    canActivate: [staffGuard],
+    loadComponent: () => import('./pages/admin').then(m => m.AdminPage),
+    children: [
+      { path: '', loadComponent: () => import('./pages/admin').then(m => m.AdminHomePage) },
+      { path: 'usuarios', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin-modules').then(m => m.AdminUsersPage) },
+      { path: 'blog', loadComponent: () => import('./pages/admin-modules').then(m => m.AdminBlogPage) },
+      { path: 'votaciones', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin-modules').then(m => m.AdminVotesPage) },
+      { path: 'archivo', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin-modules').then(m => m.AdminArchivePage) },
+      { path: 'lore', loadComponent: () => import('./pages/admin-modules').then(m => m.AdminLorePage) },
+      { path: 'sitio', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin-modules').then(m => m.AdminSitePage) },
+      { path: 'foro', loadComponent: () => import('./pages/admin-modules').then(m => m.AdminForumPage) },
+    ],
+  },
   { path: '**', title: 'Te perdiste en la Grieta', loadComponent: () => import('./pages/not-found').then(m => m.NotFoundPage) },
 ];

@@ -1,5 +1,5 @@
 import { InjectionToken, Signal } from '@angular/core';
-import { AccountStatus, AppUser, UserAccount } from '../core/backend/models';
+import { AccountStatus, AppUser, UserAccount, UserRole } from '../core/backend/models';
 
 /** Las tres cuentas de prueba que no son el admin. El botón fija el estado, no hereda el de la lista. */
 export type DemoPersona = 'pending' | 'rejected' | 'member';
@@ -20,6 +20,8 @@ export interface IdentityPort {
   getIdToken(forceRefresh?: boolean): Promise<string>;
   listUsers(): Promise<UserAccount[]>;
   setUserStatus(uid: string, status: AccountStatus): Promise<void>;
+  setUserRole(uid: string, role: UserRole): Promise<void>;
+  retryRegistration(): Promise<void>;
   /** La persona solo cambia su apodo y su cumpleaños. El correo y el estado no entran aquí. */
   updateProfile(input: { nickname: string; birthday: string | null }): Promise<void>;
 }

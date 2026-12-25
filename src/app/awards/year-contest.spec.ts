@@ -4,14 +4,17 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { AppUser, Category, VoteResult } from '../core/backend/models';
 import { IDENTITY, IdentityPort } from '../identity/identity.port';
+import { SITE, SitePort } from '../site/site.port';
+import { DEFAULT_SITE } from '../site/site-defaults';
 import { AWARDS, AwardsPort } from './awards.port';
 import { YearContest } from './year-contest';
 
 const member: AppUser = {
-  uid: 'aprobada', displayName: 'Aprobada', nickname: 'Aprobada', birthday: null, email: null, photoURL: null, isAdmin: false, status: 'approved',
+  uid: 'aprobada', displayName: 'Aprobada', nickname: 'Aprobada', birthday: null, email: null, photoURL: null,
+  isAdmin: false, isStaff: false, role: 'user', status: 'approved', registrationError: null,
 };
 
-function awardsFor(category: Category, mine: Record<string, string>, tally: VoteResult[]): AwardsPort {
+function awardsFor(category: Category, mine: Record<string, string[]>, tally: VoteResult[]): AwardsPort {
   return {
     listCategories: async () => [category],
     saveCategory: async () => undefined,
@@ -34,9 +37,22 @@ function identityFor(user: AppUser | null): IdentityPort {
     getIdToken: () => Promise.reject(new Error('demo')),
     listUsers: () => Promise.resolve([]),
     setUserStatus: () => Promise.resolve(),
+    setUserRole: () => Promise.resolve(),
+    retryRegistration: () => Promise.resolve(),
     updateProfile: () => Promise.resolve(),
   };
 }
+
+const site: SitePort = {
+  getSiteConfig: async () => DEFAULT_SITE,
+  saveSiteConfig: async () => undefined,
+  getLoreWorld: async () => { throw new Error('no'); },
+  saveLoreWorld: async () => undefined,
+  getLoreCast: async () => { throw new Error('no'); },
+  saveLoreCast: async () => undefined,
+  getAwardsArchive: async () => null,
+  saveAwardsArchive: async () => undefined,
+};
 
 describe('YearContest', () => {
   const open: Category = {
@@ -53,6 +69,7 @@ describe('YearContest', () => {
         provideRouter([]),
         { provide: IDENTITY, useValue: identityFor(user) },
         { provide: AWARDS, useValue: port },
+        { provide: SITE, useValue: site },
       ],
     });
     const fixture = TestBed.createComponent(YearContest);
@@ -63,7 +80,7 @@ describe('YearContest', () => {
 
   it('no muestra el gráfico mientras la categoría está abierta', async () => {
     const tally = vi.fn(async () => [{ name: 'Feith Noir', votes: 1 }]);
-    const fixture = await render({ ...awardsFor(open, { 'miembro-del-ano': 'Feith Noir' }, []), tally }, member);
+    const fixture = await render({ ...awardsFor(open, { 'miembro-del-ano': ['Feith Noir'] }, []), tally }, member);
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Ya votaste por');
     expect(text).toContain('Feith Noir');
@@ -83,5 +100,12 @@ describe('YearContest', () => {
     const fixture = await render(awardsFor(closed, {}, [{ name: 'Feith Noir', votes: 2 }, { name: 'Kevin', votes: 0 }]), member);
     expect(fixture.nativeElement.querySelector('app-bar-chart')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-winner-slab')).not.toBeNull();
+  });
+
+  it('en selección múltiple muestra casillas', async () => {
+    const multi = { ...open, choiceMode: 'multiple' as const };
+    const fixture = await render(awardsFor(multi, {}, []), member);
+    expect(fixture.nativeElement.querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('varias opciones');
   });
 });

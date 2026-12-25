@@ -34,19 +34,21 @@
 ```
 
 ## Rutas
-El menú solo tiene **Inicio**, **Posts** y **Lore**. Lore ya existía como página estática (`lore.data.ts`: sinopsis, cómo se juega, Ciudad Nueva McOndo). No se volvió una colección: ese texto es el canon del grupo, no se edita como un post. El elenco sigue en `/personajes`, enlazado desde Lore.
+El menú tiene **Inicio**, **Posts**, **Lore**, **Elenco**, **Foro** y **Entrar**. Lore y el elenco leen Firestore y, si no hay documento, usan `lore.data.ts`.
 
 | Ruta | Contenido |
 |---|---|
-| `/` | Hero, intro 2025, accesos a los posts de premios |
+| `/` | Hero, intro y ganadores, desde `site_config` y `awards_archive` |
 | `/posts`, `/posts/:id` | Posts del grupo. Si el post tiene `contestYear`, muestra la votación o los resultados de ese año |
 | `/posts/premios-2025` | Post del año 2025: resultados, gráficos y "La voz del pueblo" |
 | `/posts/premios-2026` | Post del año en curso (`environment.votingYear`): categorías abiertas se votan; las cerradas muestran el conteo |
 | `/votar` | Redirige a `/posts/premios-{votingYear}` |
 | `/premios` y `/premios/:año` | Redirigen a `/posts/premios-:año` (`/premios` cae en 2025) |
 | `/lore` | Sinopsis, gameplay, Ciudad Nueva McOndo |
-| `/personajes` | Elenco y facciones (fuera del menú) |
-| `/admin` | Posts, categorías y **Usuarios** (aprobar, rechazar, revocar) |
+| `/personajes` | Elenco y facciones |
+| `/foro` | Tableros, temas y respuestas. Solo cuentas aprobadas |
+| `/cuenta` | Apodo, cumpleaños y firma del foro |
+| `/admin` | Panel con módulos: usuarios, blog, votaciones, archivo, lore, sitio y foro |
 | `**` | 404 temático |
 
 ## ¿Por qué Firebase y no otra cosa?
@@ -72,22 +74,24 @@ Los componentes solo inyectan `BACKEND`; nunca importan Firebase.
 | Colección | Id del documento | Campos | Quién escribe |
 |---|---|---|---|
 | `admins` | `{uid}` | (vacío o `{ name }`) | Solo consola de Firebase |
-| `users` | `{uid}` | `email, displayName, photoURL, status: pending\|approved\|rejected, createdAt, approvedAt, approvedBy` | El usuario crea el suyo en `pending`; solo un admin cambia `status`, `approvedAt` y `approvedBy` |
-| `categories` | `{year}_{slug}` | `year:int, slug, title, description, nominees:string[], open:bool, order:int`, opcionales `image` (URL) y `nomineeImages: { name, image }[]` | Admins |
-| `votes` | `{year}_{categoryId}_{uid}` | `year, categoryId, uid, nominee, createdAt` | Usuario aprobado (o admin), una vez. Índice compuesto `uid ASC, year ASC` |
+| `users` | `{uid}` | `email, displayName, nickname, birthday, photoURL, status: pending\|approved\|rejected, role: user\|editor\|admin, createdAt, approvedAt, approvedBy` | El usuario crea el suyo en `pending`; solo un admin cambia `status`, `role`, `approvedAt` y `approvedBy` |
+| `categories` | `{year}_{slug}` | `year:int, slug, title, description, nominees:string[], open:bool, order:int`, opcionales `choiceMode`, `opensAt`, `closesAt`, `archived`, `image` y `nomineeImages` | Admins |
+| `votes` | `{year}_{categoryId}_{uid}` | `year, categoryId, uid, nominee` o `nominees[]`, `createdAt` | Usuario aprobado (o admin), una vez. Índice compuesto `uid ASC, year ASC` |
 | `tallies` | `{year}_{categoryId}` | `year, categoryId, counts: { [nominado]: int }` | En la misma transacción del voto (+1), solo si la cuenta puede votar |
-| `posts` | auto, o `premios-{año}` | `title, body, tags[], authorUid, authorName, createdAt:number`, opcionales `image` (URL) y `contestYear:int` | Admins |
+| `posts` | auto, o `premios-{año}` | `title, body, tags[], authorUid, authorName, createdAt:number`, opcionales `image` (URL) y `contestYear:int` | Admins y editores |
+| `site_config`, `lore`, `awards_archive` | fijos o año | Textos, elenco y archivo histórico | Admin (lore: también editor) |
+| `forum_*`, `public_profiles` | varios | Tableros, temas, mensajes, perfiles públicos y reportes | Cuentas aprobadas; moderación del equipo |
 
 No hay colección de comentarios. La única escritura de una cuenta que todavía no está aprobada es crear su propio `users/{uid}` en `pending`. Votar (y el +1 del conteo) exige `approved` o ser admin.
 
 **Cuentas que ya existen.** Al iniciar sesión, si no hay `users/{uid}`, la app lo crea en `pending`. Así las 3 cuentas actuales quedan pendientes en el próximo ingreso. Quien tiene documento en `admins/{uid}` se trata como aprobada aunque el doc de `users` diga otra cosa. Hoy el admin de la consola es `dragonscuro@gmail.com`, uid `KSYfIlDs4BXmIUyQq1r4zbIk3a52`. Ese doc no se crea desde la app.
 
-**Post de premios.** El admin publica un post con el año (id fijo `premios-2026`, campo `contestYear`). Ese post lista las categorías de ese año: si `open` es true, la UI de voto; si es false, el resultado con el gráfico. 2025 no está en Firestore: el post `premios-2025` reutiliza el bloque estático de `awards-2025.data.ts` (ganadores, gráficos y la voz del pueblo).
+**Post de premios.** El admin publica un post con el año (id fijo `premios-2026`, campo `contestYear`). Ese post lista las categorías de ese año: si la pregunta sigue abierta, la UI de voto; si cerró, el resultado con el gráfico. 2025 se lee de `awards_archive/2025` y, si no hay documento, del bloque de `awards-2025.data.ts`.
 
 **Por qué `tallies`:** los votos son privados (cada quien solo lee el suyo), pero los conteos son públicos. El voto y el +1 se escriben en una transacción; las reglas comprueban con `existsAfter/getAfter` que el +1 corresponde a un voto nuevo del mismo usuario.
 
 ## Reglas de seguridad (resumen de `firestore.rules`)
-Estas reglas **no se despliegan** desde GitHub Actions ni desde este cambio. Hay que publicarlas a mano, contra `vengajustilolisalvz`, después de revisarlas:
+Cada push a `main` publica estas reglas si el repo tiene el secret `FIREBASE_SERVICE_ACCOUNT`. Si ese secret no está, el job falla y hay que publicarlas a mano, contra `vengajustilolisalvz`, después de revisarlas:
 
 ```bash
 npx firebase-tools deploy --only firestore:rules,firestore:indexes
@@ -97,7 +101,7 @@ npx firebase-tools deploy --only firestore:rules,firestore:indexes
 - El nominado debe estar en `categories/{year}_{categoryId}.nominees` y la categoría debe tener `open == true`.
 - **Votar y sumar el conteo exige cuenta aprobada** (`users/{uid}.status == 'approved'`) **o admin**. Una cuenta pendiente o rechazada no escribe votos ni tallies.
 - `tallies`: solo se puede sumar 1 al nominado del voto recién creado, en la misma transacción.
-- `users`: cada quien crea solo su doc, con `status == 'pending'` y `approvedAt`/`approvedBy` en null, y el email tiene que coincidir con el token. No puede cambiar el estado. `get` del propio doc; `list` solo admins. El admin actualiza únicamente `status`, `approvedAt` y `approvedBy`.
+- `users`: cada quien crea solo su doc, con `status == 'pending'`, `role == 'user'` y `approvedAt`/`approvedBy` en null, y el email tiene que coincidir con el token. No puede cambiar el estado ni el rol. `get` del propio doc; `list` solo admins. El admin actualiza `status`, `role`, `approvedAt` y `approvedBy`.
 - `categories` y `posts`: lectura pública; escritura solo si existe `admins/{auth.uid}`. En un post, `contestYear` si viene es un entero.
 - `admins`: cada usuario autenticado lee solo su propio documento (la Edge Function de imágenes usa esa lectura con el ID token). No se escribe desde el cliente.
 - Cualquier otra colección (comentarios incluidos) queda negada.
@@ -121,8 +125,8 @@ Pruebas con el emulador, sin tocar el proyecto real: `npm run test:rules` (`fire
    npx firebase-tools deploy --only firestore:rules,firestore:indexes
    ```
 8. En **Firestore → Iniciar colección** crea `admins` con el documento `KSYfIlDs4BXmIUyQq1r4zbIk3a52` (cuenta `dragonscuro@gmail.com`; campo opcional `name`). La app no escribe esa colección.
-9. Ya como admin, ve a `/admin`: crea las categorías del año, publica el post de premios con el año (queda en `/posts/premios-2026`) y, en **Usuarios**, aprueba a quien corresponda. Las cuentas que ya existen entran en `pending` la primera vez que vuelven a iniciar sesión.
-10. Commit + push a `main` → el workflow publica en Pages. **No** publica las reglas.
+9. Ya como admin, ve a `/admin`: en **Votaciones** crea las preguntas del año (selección única o múltiple, fechas de inicio y fin), en **Blog** publica o edita el post de premios con el año (queda en `/posts/premios-2026`) y, en **Usuarios**, aprueba a quien corresponda. Las cuentas que ya existen entran en `pending` la primera vez que vuelven a iniciar sesión.
+10. Commit + push a `main` → el workflow publica en Pages y, si existe `FIREBASE_SERVICE_ACCOUNT`, también las reglas y los índices.
 
 ## Flujo de despliegue
 1. `push` a `main` (o *Run workflow* manual) dispara `.github/workflows/deploy.yml`.

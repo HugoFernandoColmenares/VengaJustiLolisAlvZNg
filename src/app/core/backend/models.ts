@@ -10,6 +10,9 @@ export interface OpinionBlock { title: string; comments: string[] }
 /** Foto de un nominado. Lista, no mapa: el nombre puede llevar puntos y Firestore no los acepta en claves. */
 export interface NomineeImage { name: string; image: string }
 
+export type ChoiceMode = 'single' | 'multiple';
+export type UserRole = 'admin' | 'editor' | 'user';
+
 /** Categoría votable de un año (colección `categories`). */
 export interface Category {
   id: string; year: number; title: string; description: string; nominees: string[]; open: boolean; order: number;
@@ -17,9 +20,21 @@ export interface Category {
   image?: string | null;
   /** Fotos opcionales. El voto sigue usando `nominees` (solo el nombre). */
   nomineeImages?: NomineeImage[];
+  /** Selección única (radio) o múltiple (casillas), como en Google Forms. */
+  choiceMode?: ChoiceMode;
+  /** Inicio de la ventana, en ms. Null = sin fecha de inicio. */
+  opensAt?: number | null;
+  /** Cierre de la ventana, en ms. Null = sin fecha de fin. */
+  closesAt?: number | null;
+  archived?: boolean;
 }
+
 /** Voto: id del documento = `${year}_${categoryId}_${uid}` → 1 voto por usuario/categoría/año. */
-export interface Vote { year: number; categoryId: string; uid: string; nominee: string; createdAt: number }
+export interface Vote {
+  year: number; categoryId: string; uid: string; nominee: string; createdAt: number;
+  /** Presente cuando la categoría es de selección múltiple. */
+  nominees?: string[];
+}
 
 export interface Post {
   id: string; title: string; body: string; authorUid: string; authorName: string; createdAt: number; tags: string[];
@@ -47,6 +62,7 @@ export interface UserAccount {
   birthday: string | null;
   photoURL: string | null;
   status: AccountStatus;
+  role: UserRole;
   createdAt: number;
   approvedAt: number | null;
   approvedBy: string | null;
@@ -60,6 +76,89 @@ export interface AppUser {
   email: string | null;
   photoURL: string | null;
   isAdmin: boolean;
+  isStaff: boolean;
+  role: UserRole;
   /** Quien tiene doc en `admins/{uid}` se trata como `approved`. */
   status: AccountStatus;
+  /** Si el alta en Firestore falló, el motivo visible. Null si el documento existe. */
+  registrationError: string | null;
+}
+
+export interface SiteCta { label: string; path: string }
+export interface SiteNavItem { label: string; path: string }
+
+export interface SiteConfig {
+  siteName: string;
+  activeAwardsYear: number;
+  home: {
+    badge: string;
+    tagline: string;
+    introTitle: string;
+    intro: string[];
+    quote: string;
+    cta: SiteCta[];
+  };
+  nav: SiteNavItem[];
+  banner: { enabled: boolean; text: string; tone: 'info' | 'warn' };
+  footer: { quote: string; credit: string; github: string };
+  sections: { forum: boolean; voting: boolean; lore: boolean };
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface LoreCharacter {
+  id: string; name: string; color: string; bio: string; image?: string | null; order: number; visible: boolean;
+}
+export interface LoreFaction { name: string; color: string; text: string }
+export interface LoreLocation { id: string; name: string; paragraphs: string[]; quote: string }
+
+export interface LoreWorld {
+  tagline: string;
+  gameStatus: string;
+  synopsis: string[];
+  intro: string[];
+  introTitle: string;
+  quote: string;
+  gameplay: { title: string; paragraphs: string[]; bullets: string[] };
+  locations: LoreLocation[];
+}
+
+export interface LoreCast {
+  characters: LoreCharacter[];
+  factions: LoreFaction[];
+}
+
+export interface AwardsArchive {
+  year: number;
+  title: string;
+  closedAt: number;
+  categories: AwardCategoryResult[];
+  opinions: OpinionBlock[];
+}
+
+export interface ForumBoard {
+  id: string; name: string; description: string; order: number; tint: string;
+}
+
+export interface ForumThread {
+  id: string; boardId: string; title: string; tags: string[]; authorUid: string;
+  createdAt: number; lastPostAt: number; lastPostId: string; lastAuthorUid: string;
+  replyCount: number; pinned: boolean; locked: boolean; hidden: boolean;
+}
+
+export interface ForumQuote { author: string; excerpt: string }
+
+export interface ForumPost {
+  id: string; threadId: string; boardId: string; authorUid: string; body: string;
+  createdAt: number; editedAt: number | null; hidden: boolean; quote: ForumQuote | null;
+}
+
+export interface PublicProfile {
+  uid: string; nickname: string; role: UserRole; photoURL: string | null;
+  signature: string; title: string; birthdayMD: string | null; joinedAt: number;
+  postCount: number; lastPostAt: number | null;
+}
+
+export interface ForumReport {
+  id: string; postId: string; threadId: string; reporterUid: string; reason: string; createdAt: number; status: 'open' | 'done';
 }

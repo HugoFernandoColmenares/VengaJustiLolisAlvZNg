@@ -1,6 +1,8 @@
 {
   "indexes": [
-    { "collectionGroup": "votes", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "uid", "order": "ASCENDING" }, { "fieldPath": "year", "order": "ASCENDING" } ] }
+    { "collectionGroup": "votes", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "uid", "order": "ASCENDING" }, { "fieldPath": "year", "order": "ASCENDING" } ] },
+    { "collectionGroup": "forum_threads", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "boardId", "order": "ASCENDING" }, { "fieldPath": "hidden", "order": "ASCENDING" }, { "fieldPath": "pinned", "order": "DESCENDING" }, { "fieldPath": "lastPostAt", "order": "DESCENDING" } ] },
+    { "collectionGroup": "forum_posts", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "threadId", "order": "ASCENDING" }, { "fieldPath": "hidden", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "ASCENDING" } ] }
   ],
   "fieldOverrides": []
 }

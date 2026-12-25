@@ -72,7 +72,7 @@ describe('LocalBackend', () => {
     await b.signInDemo!('member');
     expect(b.user()).toMatchObject({ displayName: 'Ralex', status: 'approved', isAdmin: false });
     await b.castVote(2026, cat.id, cat.nominees[0]);
-    expect((await b.myVotes(2026))[cat.id]).toBe(cat.nominees[0]);
+    expect((await b.myVotes(2026))[cat.id]).toEqual([cat.nominees[0]]);
   });
 
   it('el admin se trata como aprobado y el post de premios conserva el id del año', async () => {
@@ -91,7 +91,7 @@ describe('LocalBackend', () => {
     await b.deletePost(extra);
     expect(await b.getPost(extra)).toBeNull();
     await b.deleteCategory(2026, 'momento-destacado');
-    expect((await b.listCategories(2026)).some(c => c.id === 'momento-destacado')).toBe(false);
+    expect((await b.listCategories(2026)).find(c => c.id === 'momento-destacado')?.archived).toBe(true);
     expect((await b.listPosts()).filter(p => p.id === id)).toHaveLength(1);
     const names = (await b.listUsers()).map(u => u.displayName);
     expect(names).toContain('Kevin');
@@ -139,13 +139,13 @@ describe('LocalBackend', () => {
     await expect(b.updateProfile({ nickname: ' ', birthday: null })).rejects.toThrow(/apodo/);
     await expect(b.updateProfile({ nickname: 'Noir', birthday: '2020-02-31' })).rejects.toThrow(/fecha/);
 
-    localStorage.setItem('vjl-demo-db-v1', JSON.stringify({
+    localStorage.setItem('vjl-demo-db-v2', JSON.stringify({
       user: {
         uid: 'demo-user', displayName: 'Admin de prueba', nickname: '', birthday: null,
-        email: 'dragonscuro@gmail.com', photoURL: null, isAdmin: true, status: 'approved',
+        email: 'admin@example.com', photoURL: null, isAdmin: true, status: 'approved',
       },
       users: [{
-        uid: 'demo-user', email: 'dragonscuro@gmail.com', displayName: 'Admin de prueba', nickname: '', birthday: null,
+        uid: 'demo-user', email: 'admin@example.com', displayName: 'Admin de prueba', nickname: '', birthday: null,
         photoURL: null, status: 'approved', createdAt: 1, approvedAt: 1, approvedBy: 'console',
       }],
     }));

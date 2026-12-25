@@ -1,9 +1,10 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, inject, resource } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { applyPageMeta, restorePageMeta } from '../shared/page-meta';
 import { InkStamp } from '../shared/ink-stamp';
-import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data';
+import { SITE } from '../site/site.port';
+import { DEFAULT_LORE_WORLD } from '../site/site-defaults';
 
 @Component({
   selector: 'app-lore',
@@ -12,25 +13,25 @@ import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data
     <div class="container page stack">
       <header>
         <h1 class="page-title">La Grieta</h1>
-        <p class="kicker">{{ tagline }}</p>
+        <p class="kicker">{{ world().tagline }}</p>
       </header>
 
       <section class="card tilt-l narrow" aria-labelledby="sinopsis">
         <h2 id="sinopsis" class="card__head">¿De qué va esto? (Sinopsis)</h2>
-        <div class="card__body">@for (p of synopsis; track $index) { <p [innerHTML]="p"></p> }</div>
+        <div class="card__body">@for (p of world().synopsis; track $index) { <p [innerHTML]="p"></p> }</div>
       </section>
 
       <section class="card tilt-r narrow" aria-labelledby="gameplay">
         <h2 id="gameplay" class="card__head pink">¿Cómo se juega a esto?</h2>
         <div class="card__body">
-          <h3 class="sub">{{ gameplay.title }}</h3>
-          @for (p of gameplay.paragraphs; track $index) { <p [innerHTML]="p"></p> }
-          <ul class="bullets">@for (b of gameplay.bullets; track $index) { <li>{{ b }}</li> }</ul>
-          <p class="notice stamped"><app-ink-stamp /> {{ status }}</p>
+          <h3 class="sub">{{ world().gameplay.title }}</h3>
+          @for (p of world().gameplay.paragraphs; track $index) { <p [innerHTML]="p"></p> }
+          <ul class="bullets">@for (b of world().gameplay.bullets; track $index) { <li>{{ b }}</li> }</ul>
+          <p class="notice stamped"><app-ink-stamp /> {{ world().gameStatus }}</p>
         </div>
       </section>
 
-      @for (l of locations; track l.id) {
+      @for (l of world().locations; track l.id) {
         <section class="card tilt-l narrow" [attr.aria-labelledby]="l.id">
           <h2 [id]="l.id" class="card__head green">¿Dónde ocurre el desastre? — {{ l.name }}</h2>
           <div class="card__body">
@@ -54,19 +55,17 @@ import { GAMEPLAY, GAME_STATUS, LOCATIONS, SYNOPSIS, TAGLINE } from './lore.data
   `,
 })
 export class LorePage {
+  private readonly site = inject(SITE);
+  private readonly data = resource({ loader: () => this.site.getLoreWorld() });
+  protected world() { return this.data.value() ?? DEFAULT_LORE_WORLD; }
   constructor() {
     const title = inject(Title);
     const meta = inject(Meta);
     applyPageMeta(title, meta, {
       title: 'La Grieta — Lore de VengaJustiLolis',
-      description: TAGLINE,
+      description: DEFAULT_LORE_WORLD.tagline,
       path: '/lore',
     });
     inject(DestroyRef).onDestroy(() => restorePageMeta(title, meta));
   }
-  protected readonly tagline = TAGLINE;
-  protected readonly status = GAME_STATUS;
-  protected readonly synopsis = SYNOPSIS;
-  protected readonly gameplay = GAMEPLAY;
-  protected readonly locations = LOCATIONS;
 }

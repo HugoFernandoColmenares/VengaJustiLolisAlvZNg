@@ -1,9 +1,10 @@
-import { afterNextRender, Component } from '@angular/core';
+import { afterNextRender, Component, inject, resource } from '@angular/core';
 import { InkStamp } from '../shared/ink-stamp';
 import { comicFill, comicHero } from '../shared/comic-fill';
 import { AWARDS_2025, OPINIONS_2025 } from './awards-2025.data';
 import { BarChart } from './bar-chart';
 import { WinnerSlab } from './winner-slab';
+import { SITE } from '../site/site.port';
 
 /** Enlace a la misma ruta. Un "#id" suelto, con `<base href>`, abre la portada. */
 export function awardFragmentHref(pathname: string, id: string): string {
@@ -35,12 +36,12 @@ export function settleAwardFragment(id = location.hash.replace(/^#/, '')): void 
   template: `
     <div class="stack">
       <nav aria-label="Categorías 2025" class="jump">
-        @for (c of awards; track c.id) {
+        @for (c of awards(); track c.id) {
           <a class="btn" [href]="fragmentHref(c.id)" (click)="go($event, c.id)">{{ c.title }}</a>
         }
       </nav>
 
-      @for (c of awards; track c.id; let i = $index) {
+      @for (c of awards(); track c.id; let i = $index) {
         <section class="card cat" [class.tilt-l]="i % 2 === 0" [class.tilt-r]="i % 2 === 1" [id]="c.id" [attr.aria-labelledby]="c.id + '-t'">
           <h2 class="cat__hero" [id]="c.id + '-t'" [style.background-image]="bg(c.image, i)">{{ c.title }}</h2>
           <div class="card__body cat__body">
@@ -54,7 +55,7 @@ export function settleAwardFragment(id = location.hash.replace(/^#/, '')): void 
       <section id="la-voz-del-pueblo" aria-labelledby="voz">
         <h2 id="voz" class="section-title center stamped"><app-ink-stamp /> La voz del pueblo</h2>
         <div class="grid grid--2">
-          @for (o of opinions; track o.title) {
+          @for (o of opinions(); track o.title) {
             <div class="card">
               <h3 class="card__head">{{ o.title }}</h3>
               <ul class="bubbles">
@@ -91,9 +92,11 @@ export function settleAwardFragment(id = location.hash.replace(/^#/, '')): void 
   `,
 })
 export class Awards2025Page {
+  private readonly site = inject(SITE);
+  private readonly data = resource({ loader: () => this.site.getAwardsArchive(2025) });
   constructor() { afterNextRender(() => settleAwardFragment()); }
-  protected readonly awards = AWARDS_2025;
-  protected readonly opinions = OPINIONS_2025;
+  protected awards() { return this.data.value()?.categories ?? AWARDS_2025; }
+  protected opinions() { return this.data.value()?.opinions ?? OPINIONS_2025; }
   protected fragmentHref(id: string): string {
     return awardFragmentHref(location.pathname, id);
   }

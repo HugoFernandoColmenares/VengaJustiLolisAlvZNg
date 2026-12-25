@@ -76,7 +76,7 @@ Archivo de la función: `supabase/functions/vengajusti-upload/index.ts`. La vali
 
 - **Quién escribe.** El bucket no tiene políticas de Storage. Con la anon key no se puede subir ni borrar. El único escritor es el service role, y solo corre dentro de la función.
 - **Quién llama a la función.** Se exige `Authorization: Bearer` con un ID token de Firebase. Se verifica contra el JWKS de Google (`securetoken@system.gserviceaccount.com`) con `jose`: algoritmo RS256, `aud` = `vengajustilolisalvz`, `iss` = `https://securetoken.google.com/vengajustilolisalvz`, y que no esté vencido (`exp`).
-- **Quién es admin.** Con ese mismo token se lee `admins/{uid}` en Firestore. Las reglas ya dicen `allow read` si el uid del token es el id del documento. Si el documento no existe, Firestore responde 404 y la función devuelve **403**. Token ausente o inválido: **401**.
+- **Quién puede subir.** Con ese mismo token se lee `admins/{uid}` y, si no existe, `users/{uid}`. Una cuenta aprobada con rol `admin` o `editor` también pasa. Si ninguna de las dos lecturas autoriza, la función devuelve **403**. Token ausente o inválido: **401**.
 - **Qué se acepta.** Más de 3 MB → **413**. Tipo que no sea WebP, JPEG, PNG o AVIF, o un `Content-Type` que no coincide con los bytes → **415**. El nombre final lo pone la función (`<uuid>.<ext>`), no el cliente.
 - **Borrar.** `DELETE` con `{ "path": "<ruta o URL pública>" }` también exige admin. La ruta tiene que ser `posts|categories|nominees/<uuid>.<ext>` de este bucket. No hay forma de salir de la carpeta con `..` ni de apuntar a otro proyecto.
 - **CORS.** Solo `https://hugofernandocolmenares.github.io`, `https://feithnoir.github.io` y `http://localhost:4200`, incluido el `OPTIONS`.

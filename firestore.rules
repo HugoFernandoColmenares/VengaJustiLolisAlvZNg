@@ -1,65 +1,55 @@
 rules_version = '2';
 // Reglas de VengaJusti (plan Spark, proyecto vengajustilolisalvz).
 // En main, deploy.yml las publica si el secret FIREBASE_SERVICE_ACCOUNT existe.
-// Sin ese secret: firebase deploy --only firestore:rules,firestore:indexes
+// Sin ese secret el job falla: las reglas no pueden quedarse atrás en silencio.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() {
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function isRoot() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
-    // Admin (doc en admins/{uid}) o users/{uid}.status == 'approved'.
-    // Si el doc no existe, get() falla y la regla niega: queda cerrado.
+    function me() { return get(userPath(request.auth.uid)).data; }
     function isApproved() {
-      return isAdmin() || (
-        signedIn() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved'
-      );
+      return isRoot() || (signedIn() && exists(userPath(request.auth.uid)) && me().status == 'approved');
+    }
+    function isAdmin() {
+      return isRoot() || (signedIn() && exists(userPath(request.auth.uid)) && me().status == 'approved' && me().get('role', 'user') == 'admin');
+    }
+    function isStaff() {
+      return isRoot() || (signedIn() && exists(userPath(request.auth.uid)) && me().status == 'approved' && me().get('role', 'user') in ['admin', 'editor']);
     }
     function nicknameReady() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname is string
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname.size() > 0
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname.size() <= 40
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname.matches('^\\S(.*\\S)?$');
+      return exists(userPath(request.auth.uid))
+        && me().get('nickname', '') is string
+        && me().get('nickname', '').size() > 0
+        && me().get('nickname', '').size() <= 40
+        && me().get('nickname', '').matches('^\\S(.*\\S)?$');
     }
-    // Admin sin doc de usuario sigue votando. Una cuenta aprobada sin apodo no.
     function canVote() {
-      return isAdmin() || (isApproved() && nicknameReady());
+      return isRoot() || (isApproved() && nicknameReady());
     }
+    function canParticipate() {
+      return isApproved() && (isRoot() || nicknameReady());
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function votePath(id) { return /databases/$(database)/documents/votes/$(id); }
+    function okImage(url) {
+      return url == null || (url is string && url.matches('^https://ebhxbmtmrayolmlkdsom\\.supabase\\.co/storage/v1/object/public/vengajusti/.*'));
+    }
 
-    // Lista de admins: solo se gestiona desde la consola de Firebase.
-    // Cada quien lee el propio doc (la Edge Function de imágenes usa esa lectura con el ID token).
     match /admins/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
       allow write: if false;
     }
 
-    // Cuentas. El usuario solo puede crear la suya en pending.
-    // No puede tocar status, approvedAt ni approvedBy. La lista completa es de admins.
     match /users/{uid} {
-      function profileKeys() {
-        return request.resource.data.keys().hasOnly([
-          'email', 'displayName', 'nickname', 'birthday', 'photoURL', 'status', 'createdAt', 'approvedAt', 'approvedBy'
-        ]);
-      }
-      function nicknameOnCreate() {
-        return request.resource.data.nickname is string
-          && request.resource.data.nickname.size() <= 40
-          && request.resource.data.birthday == null
-          && (request.resource.data.nickname.size() == 0
-              || request.resource.data.nickname.matches('^\\S(.*\\S)?$'));
-      }
-      function nicknameOnUpdate() {
-        return request.resource.data.nickname is string
-          && request.resource.data.nickname.size() > 0
-          && request.resource.data.nickname.size() <= 40
-          && request.resource.data.nickname.matches('^\\S(.*\\S)?$');
-      }
-      function birthdayOnUpdate() {
-        return request.resource.data.birthday == null
-          || (request.resource.data.birthday is string
-              && request.resource.data.birthday.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+      function nicknameOk(n) { return n is string && n.size() <= 40 && n.matches('^\\S(.*\\S)?$'); }
+      function birthdayOk(b) {
+        return b == null || (b is string
+          && b.matches('^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+          && timestamp.date(int(b.split('-')[0]), int(b.split('-')[1]), int(b.split('-')[2])) < request.time);
       }
       function emailOk() {
         return (!('email' in request.auth.token) || request.auth.token.email == null)
@@ -74,40 +64,50 @@ service cloud.firestore {
 
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
-      allow create: if signedIn()
-        && request.auth.uid == uid
-        && profileKeys()
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email','displayName','nickname','birthday','photoURL','status','role','createdAt','approvedAt','approvedBy'])
         && request.resource.data.status == 'pending'
-        && request.resource.data.approvedAt == null
-        && request.resource.data.approvedBy == null
+        && request.resource.data.get('role', 'user') == 'user'
+        && request.resource.data.approvedAt == null && request.resource.data.approvedBy == null
         && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() > 0
-        && request.resource.data.displayName.size() <= 80
+        && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 80
         && request.resource.data.createdAt is int
-        && nicknameOnCreate()
-        && emailOk()
-        && photoOk();
-      allow update: if (
-          signedIn()
-          && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname', 'birthday'])
-          && nicknameOnUpdate()
-          && birthdayOnUpdate()
-        ) || (
-          isAdmin()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvedAt', 'approvedBy'])
-          && request.resource.data.status in ['pending', 'approved', 'rejected']
-          && (request.resource.data.approvedAt == null || request.resource.data.approvedAt is int)
-          && (request.resource.data.approvedBy == null || request.resource.data.approvedBy == request.auth.uid)
-        );
+        && request.resource.data.nickname == '' && request.resource.data.birthday == null
+        && emailOk() && photoOk();
+      allow update: if signedIn() && request.auth.uid == uid
+        && changed().hasOnly(['nickname', 'birthday'])
+        && (!changed().hasAny(['nickname']) || (nicknameOk(request.resource.data.nickname) && request.resource.data.nickname.size() > 0))
+        && (!changed().hasAny(['birthday']) || birthdayOk(request.resource.data.birthday));
+      allow update: if isAdmin()
+        && changed().hasOnly(['status','approvedAt','approvedBy'])
+        && request.resource.data.status in ['pending','approved','rejected']
+        && (request.resource.data.approvedAt == null || request.resource.data.approvedAt is int)
+        && (request.resource.data.approvedBy == null || request.resource.data.approvedBy == request.auth.uid);
+      allow update: if isAdmin() && request.auth.uid != uid
+        && changed().hasOnly(['role'])
+        && request.resource.data.role in ['admin','editor','user'];
       allow delete: if false;
     }
 
+    match /public_profiles/{uid} {
+      function profileShape() {
+        return request.resource.data.keys().hasOnly(['nickname','role','photoURL','signature','title','birthdayMD','joinedAt','postCount','lastPostAt'])
+          && request.resource.data.get('signature', '').size() <= 200
+          && request.resource.data.get('title', '').size() <= 40;
+      }
+      allow read: if isApproved();
+      allow create: if signedIn() && request.auth.uid == uid && isApproved() && profileShape()
+        && request.resource.data.postCount == 0;
+      allow update: if signedIn() && request.auth.uid == uid && profileShape()
+        && changed().hasOnly(['nickname','role','photoURL','signature','birthdayMD']);
+      allow update: if signedIn() && request.auth.uid == uid
+        && changed().hasOnly(['postCount','lastPostAt'])
+        && request.resource.data.postCount == resource.data.postCount + 1;
+      allow update: if isAdmin() && changed().hasOnly(['title','role','signature']);
+    }
+
     function nomineeOk(name) {
-      return name is string
-        && name.size() > 0
-        && name.size() <= 80
-        && !name.matches('.*[./\\*\\[\\]~].*');
+      return name is string && name.size() > 0 && name.size() <= 80 && !name.matches('.*[./\\*\\[\\]~].*');
     }
     function nomineesOk(names) {
       return (names.size() < 1 || nomineeOk(names[0]))
@@ -142,16 +142,20 @@ service cloud.firestore {
         && (names.size() < 30 || nomineeOk(names[29]));
     }
     function categoryImageOk() {
-      return !('image' in request.resource.data)
-        || request.resource.data.image == null
-        || (request.resource.data.image is string
-            && request.resource.data.image.matches('^https://ebhxbmtmrayolmlkdsom\\.supabase\\.co/storage/v1/object/public/vengajusti/.*'));
+      return !('image' in request.resource.data) || okImage(request.resource.data.image);
+    }
+    function choiceModeOk() {
+      return !('choiceMode' in request.resource.data)
+        || request.resource.data.choiceMode in ['single', 'multiple'];
+    }
+    function windowOk() {
+      return (!('opensAt' in request.resource.data) || request.resource.data.opensAt == null || request.resource.data.opensAt is int)
+        && (!('closesAt' in request.resource.data) || request.resource.data.closesAt == null || request.resource.data.closesAt is int);
     }
 
-    // Categorías votables. Id = "{year}_{slug}". Solo admins crean/editan.
     match /categories/{catId} {
       allow read: if true;
-      allow create, update: if isAdmin()
+      allow create: if isAdmin()
         && request.resource.data.year is int
         && request.resource.data.title is string
         && request.resource.data.nominees is list
@@ -160,37 +164,64 @@ service cloud.firestore {
         && nomineesOk(request.resource.data.nominees)
         && request.resource.data.open is bool
         && request.resource.data.order is int
-        && categoryImageOk()
+        && categoryImageOk() && choiceModeOk() && windowOk()
         && catId == string(request.resource.data.year) + '_' + request.resource.data.slug;
+      allow update: if isAdmin()
+        && !changed().hasAny(['year', 'slug'])
+        && request.resource.data.nominees is list
+        && request.resource.data.nominees.size() > 0
+        && request.resource.data.nominees.size() <= 30
+        && nomineesOk(request.resource.data.nominees)
+        && categoryImageOk() && choiceModeOk() && windowOk();
       allow delete: if isAdmin();
     }
 
-    // Votos. Id = "{year}_{categoryId}_{uid}" ⇒ un voto por usuario, categoría y año.
-    // Escribir exige cuenta aprobada (o admin). No hay comentarios: esta es la escritura de usuario.
+    function catOf(year, categoryId) {
+      return get(/databases/$(database)/documents/categories/$(string(year) + '_' + categoryId)).data;
+    }
+    function categoryAcceptsVotes(cat) {
+      return cat.open == true
+        && cat.get('archived', false) != true
+        && (cat.get('opensAt', null) == null || cat.opensAt <= request.time.toMillis())
+        && (cat.get('closesAt', null) == null || cat.closesAt > request.time.toMillis());
+    }
+    function voteChoicesOk(cat) {
+      let data = request.resource.data;
+      let multiple = cat.get('choiceMode', 'single') == 'multiple';
+      return data.nominee is string && data.nominee in cat.nominees
+        && (
+          (!multiple && (!('nominees' in data) || (data.nominees is list && data.nominees.size() == 1 && data.nominees[0] == data.nominee)))
+          || (multiple && data.nominees is list && data.nominees.size() >= 1 && data.nominees.size() <= 30
+              && data.nominees[0] == data.nominee
+              && nomineesOk(data.nominees)
+              && data.nominees[0] in cat.nominees)
+        );
+    }
+
     match /votes/{voteId} {
       function ownVote() {
         return signedIn() && voteId.matches('.*_' + request.auth.uid);
       }
-      // El alta lee el doc antes de crearlo: si no existe, resource es null.
       allow get: if ownVote() && (resource == null || resource.data.uid == request.auth.uid);
       allow list: if signedIn() && resource.data.uid == request.auth.uid;
       allow create: if canVote()
         && request.resource.data.uid == request.auth.uid
         && voteId == string(request.resource.data.year) + '_' + request.resource.data.categoryId + '_' + request.auth.uid
-        && get(/databases/$(database)/documents/categories/$(string(request.resource.data.year) + '_' + request.resource.data.categoryId)).data.open == true
-        && request.resource.data.nominee in get(/databases/$(database)/documents/categories/$(string(request.resource.data.year) + '_' + request.resource.data.categoryId)).data.nominees
-        && request.resource.data.keys().hasOnly(['year', 'categoryId', 'uid', 'nominee', 'createdAt']);
-      allow update, delete: if false; // el voto es definitivo
+        && categoryAcceptsVotes(catOf(request.resource.data.year, request.resource.data.categoryId))
+        && voteChoicesOk(catOf(request.resource.data.year, request.resource.data.categoryId))
+        && request.resource.data.keys().hasOnly(['year', 'categoryId', 'uid', 'nominee', 'nominees', 'createdAt']);
+      allow update, delete: if false;
     }
 
-    // Conteos. El mapa viejo de tallies/{id}.counts se puede leer solo con la categoría cerrada.
-    // Los votos nuevos suman en tallies/{id}/counts/{nominado} sin leer el total, para que siga secreto mientras open == true.
     match /tallies/{tallyId} {
       function categoryClosed() {
         return get(/databases/$(database)/documents/categories/$(tallyId)).data.open == false;
       }
       function myVote() { return votePath(tallyId + '_' + request.auth.uid); }
-      function newVoteNominee() { return getAfter(myVote()).data.nominee; }
+      function voteHasNominee(nominee) {
+        let data = getAfter(myVote()).data;
+        return data.nominee == nominee || (data.keys().hasAny(['nominees']) && nominee in data.nominees);
+      }
       function votingNow() { return canVote() && !exists(myVote()) && existsAfter(myVote()); }
 
       allow get: if categoryClosed();
@@ -200,29 +231,30 @@ service cloud.firestore {
       match /counts/{nominee} {
         allow get, list: if categoryClosed();
         allow create: if votingNow()
-          && nominee == newVoteNominee()
+          && voteHasNominee(nominee)
           && request.resource.data.keys().hasOnly(['n'])
           && request.resource.data.n == 1;
         allow update: if votingNow()
-          && nominee == newVoteNominee()
+          && voteHasNominee(nominee)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n'])
           && request.resource.data.n == resource.data.n + 1;
         allow delete: if false;
       }
     }
 
-    // Posts: lectura pública, solo admins escriben. contestYear opcional liga el post a un año de premios.
     match /posts/{postId} {
+      function postOk() {
+        return request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 140
+          && request.resource.data.body is string && request.resource.data.body.size() <= 20000
+          && okImage(request.resource.data.get('image', null));
+      }
       allow read: if true;
-      allow create: if isAdmin()
-        && request.resource.data.authorUid == request.auth.uid
-        && request.resource.data.title is string && request.resource.data.title.size() <= 140
-        && request.resource.data.body is string && request.resource.data.body.size() <= 20000
+      allow create: if isStaff() && postOk() && request.resource.data.authorUid == request.auth.uid
         && (!('contestYear' in request.resource.data) || request.resource.data.contestYear == null || request.resource.data.contestYear is int);
-      allow update, delete: if isAdmin();
+      allow update: if isStaff() && postOk() && !changed().hasAny(['authorUid', 'createdAt']);
+      allow delete: if isAdmin();
     }
 
-    // Borradores de posts subidos por el MCP. Solo admins; nunca públicos.
     match /post_drafts/{draftId} {
       function draftOk() {
         return request.resource.data.keys().hasOnly([
@@ -241,13 +273,50 @@ service cloud.firestore {
               || request.resource.data.contestYear is int)
           && request.resource.data.updatedAt is int;
       }
-      allow read, delete: if isAdmin();
-      allow create: if isAdmin() && draftOk()
-        && request.resource.data.authorUid == request.auth.uid
+      allow read: if isStaff();
+      allow create: if isStaff() && draftOk() && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.createdAt is int;
-      allow update: if isAdmin() && draftOk()
-        && request.resource.data.authorUid == resource.data.authorUid
-        && request.resource.data.createdAt == resource.data.createdAt;
+      allow update: if isStaff() && draftOk() && !changed().hasAny(['authorUid','createdAt']);
+      allow delete: if isAdmin() || (isStaff() && resource.data.authorUid == request.auth.uid);
+    }
+
+    match /site_config/{docId} { allow read: if true; allow write: if isAdmin(); }
+    match /lore/{docId} { allow read: if true; allow create, update: if isStaff(); allow delete: if isAdmin(); }
+    match /awards_archive/{year} { allow read: if true; allow write: if isAdmin(); }
+
+    match /forum_boards/{boardId} {
+      allow read: if isApproved();
+      allow create, update, delete: if isAdmin();
+    }
+    match /forum_threads/{threadId} {
+      allow read: if isApproved() && (resource.data.hidden == false || isStaff());
+      allow create: if canParticipate()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.title is string && request.resource.data.title.size() > 2 && request.resource.data.title.size() <= 120
+        && request.resource.data.pinned == false && request.resource.data.locked == false && request.resource.data.hidden == false
+        && request.resource.data.replyCount == 0;
+      allow update: if canParticipate() && resource.data.locked == false && resource.data.hidden == false
+        && changed().hasOnly(['replyCount','lastPostAt','lastPostId','lastAuthorUid'])
+        && request.resource.data.replyCount == resource.data.replyCount + 1;
+      allow update: if isStaff() && changed().hasOnly(['pinned','locked','hidden','boardId','title','tags']);
+      allow delete: if isAdmin();
+    }
+    match /forum_posts/{postId} {
+      allow read: if isApproved() && (resource.data.hidden == false || isStaff());
+      allow create: if canParticipate()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 5000
+        && request.resource.data.hidden == false;
+      allow update: if canParticipate() && resource.data.authorUid == request.auth.uid && resource.data.hidden == false
+        && changed().hasOnly(['body','editedAt'])
+        && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 5000;
+      allow update: if isStaff() && changed().hasOnly(['hidden','boardId']);
+      allow delete: if isAdmin();
+    }
+    match /forum_reports/{reportId} {
+      allow create: if canParticipate() && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason.size() <= 300;
+      allow read, update, delete: if isStaff();
     }
   }
 }

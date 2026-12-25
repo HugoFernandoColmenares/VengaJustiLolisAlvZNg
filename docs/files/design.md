@@ -44,7 +44,7 @@ Chart and cast colors repeat the same six inks in `bar-chart.ts` (`COLORS`) and 
 | Body | Outfit 400/700 | 17 px body, line-height 1.6 |
 | Retro | VT323 | Meta, badges, notices, vote counts, speech bubbles |
 
-Loaded from Google Fonts in `src/index.html` with `display=swap`. Three families, one render-blocking stylesheet.
+Self-hosted from `public/fonts` and `src/fonts` with `font-display: swap`. `src/index.html` preloads Bangers and Outfit. `font-src` is `'self'`.
 
 Bangers is an all-caps display face. It works on the hero (`clamp(4.6rem, 13vw, 11rem)`, white with a black keyline) and on page titles. It is less successful as the button face at 20 px, where the contrast failure and the irregular letterforms stack.
 
@@ -60,14 +60,14 @@ The footer stamps a pink "FINISH!" tab over the dark band, 8 rem below the page.
 
 | Piece | Where | Notes |
 |---|---|---|
-| Masthead | `app.ts` | Sticky yellow bar, skewed wordmark, three links. Below 1024 px the links collapse behind a 48 px black button (`☰` / `✕` plus visually hidden "Menú"). Escape closes it and returns focus |
-| Demo / pending bars | `app.ts` | Black status strip in demo mode. Pink strip when the session is not approved. The pink strip does not distinguish rejected from pending |
+| Masthead | `app.ts` | Sticky yellow bar, skewed wordmark, Inicio, Posts, Lore, Elenco, Foro, and Entrar (or the nickname and Admin). Below 1024 px the links collapse behind a 48 px black button with an SVG menu icon and visually hidden "Menú". Escape closes it |
+| Demo / pending bars | `app.ts` | Black status strip in demo mode. Pink strip when the session is not approved, with distinct copy for rejected accounts |
 | Skip link | `app.ts` | Present. The handler focuses `#contenido` instead of using a bare `#` href, because `<base href>` would send `#id` to the site root |
 | Buttons | `styles.scss` | `.btn`, `.btn--pink`, `.btn--yellow`, `.btn--blue`, `.btn--dark`. Min height 44 px |
 | Cards | `styles.scss` | `.card`, `.card__head`, `.card__body` |
 | Winner slab | home, awards, year-contest | Yellow box, retro label, display name. Duplicated in three templates |
 | Bar chart | `shared/bar-chart.ts` | HTML bars, name and count in text, color is extra. Empty state: "Aún no hay votos." |
-| Ballot | `shared/year-contest.ts` | Radios in a fieldset, yellow confirm button, disabled until a nominee is picked and the account may vote |
+| Ballot | `awards/year-contest.ts` | Radios or checkboxes from `choiceMode`, yellow confirm button, progress "N de M votadas", disabled until a choice is picked and the account may vote |
 | Speech bubbles | `awards-2025.ts` | "La voz del pueblo". Avatar is a literal `?` |
 | Cast card | `characters.ts` | Circle with the first letter, name, bio. Factions are left-bordered strips |
 | Forms | `admin.ts`, `styles.scss` | Labeled fields, comic borders. File input disabled in demo, with an explanation |
@@ -95,7 +95,10 @@ Screenshots from the December 2026 demo walkthrough live in `docs/screenshots/`.
 | Cast | [characters-desktop.png](../screenshots/characters-desktop.png) | [characters-mobile.png](../screenshots/characters-mobile.png) |
 | Admin, signed out | [admin-logged-out-desktop.png](../screenshots/admin-logged-out-desktop.png) | — |
 | Admin, non-admin | [admin-non-admin-desktop.png](../screenshots/admin-non-admin-desktop.png) | — |
-| Admin, signed in | [admin-signed-in-desktop.png](../screenshots/admin-signed-in-desktop.png) | — |
+| Admin, signed in | [admin-signed-in-desktop.png](../screenshots/admin-signed-in-desktop.png) | [admin-signed-in-mobile.png](../screenshots/admin-signed-in-mobile.png) |
+| Admin, users | [admin-usuarios-desktop.png](../screenshots/admin-usuarios-desktop.png) | — |
+| Admin, votes | [admin-votaciones-desktop.png](../screenshots/admin-votaciones-desktop.png) | — |
+| Forum | [foro-desktop.png](../screenshots/foro-desktop.png) | [foro-mobile.png](../screenshots/foro-mobile.png) |
 | 404 | [not-found-desktop.png](../screenshots/not-found-desktop.png) | — |
 
 ## Layout collisions already visible
@@ -114,7 +117,7 @@ What to change, still inside that register:
 2. **Pink is a fill for black text.** Primary buttons and the pending banner should use black or `--c-ink` on `#EC4899`, or move to `--c-pink-ink` when the fill is cream. The white keyline on display type can stay. It does not fix 20 px button text.
 3. **Separate the title from its subtitle.** Give `.kicker` its own space under the pink rule, or move the rule into the title's padding so it cannot cross the tagline.
 4. **Portraits for the cast.** Initials on flat circles ([characters-desktop.png](../screenshots/characters-desktop.png)) read as a placeholder. The 2025 category heroes already generate comic patterns in CSS when `image` is null (`awards-2025.ts`, `bg()`). Reuse that pattern language per character, or commission eight small busts. Do not drop in stock avatars.
-5. **Masthead matches the map of the site.** Inicio, Posts, Lore, Elenco. The current year's awards are already the pink home button; the header does not need a fifth shout, but Elenco should not be a secret link at the bottom of Lore.
+5. **Masthead matches the map of the site.** Inicio, Posts, Lore, Elenco, Foro, Entrar. The current year's awards stay the pink home button.
 6. **One winner component, one chart palette.** The yellow slab and the six inks are copied. A single component fed by the CSS variables keeps the next category from inventing a seventh blue.
 7. **Voice stays the group's.** Lines such as the footer quote and the 404 are doing the job. Do not replace them with neutral product copy. Do fix the rejected-account screen, which currently says "pendiente" and "rechazada" in the same card ([contest-rejected-desktop.png](../screenshots/contest-rejected-desktop.png)).
 

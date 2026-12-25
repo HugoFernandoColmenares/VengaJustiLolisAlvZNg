@@ -24,6 +24,8 @@ const identity: IdentityPort = {
   getIdToken: () => Promise.reject(new Error('demo')),
   listUsers: () => Promise.resolve([]),
   setUserStatus: () => Promise.resolve(),
+  setUserRole: () => Promise.resolve(),
+  retryRegistration: () => Promise.resolve(),
   updateProfile: () => Promise.resolve(),
 };
 

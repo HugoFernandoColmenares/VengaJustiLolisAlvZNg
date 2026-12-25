@@ -2,10 +2,11 @@
 
 Sitio oficial del grupo **VengaJustiLolis Alv Z**: un chat de WhatsApp que se volvió partida de rol y luego metaficción compartida. Reúne en un solo lugar:
 
-- 📝 **Posts** del grupo (solo admins publican). Cada año de premios es un post (`Premios VengaJusti 2026`): votación mientras esté abierta y resultados al cerrar.
+- 📝 **Posts** del grupo (admins y editores publican). Cada año de premios es un post (`Premios VengaJusti 2026`): votación mientras esté abierta y resultados al cerrar.
 - 🏆 **Premios 2025**: el post del año muestra los resultados, los gráficos y "La voz del pueblo".
-- 🗳️ **Votación**: un voto por persona, por categoría y por año. Hay que tener la cuenta aprobada y un apodo en `/cuenta`.
-- 🌪️ **Lore**: la Grieta, Ralexa, Noira, el Big Onii-chan, las facciones y Ciudad Nueva McOndo (página estática; el elenco sigue en `/personajes`).
+- 🗳️ **Votación**: un voto por persona, por categoría y por año. Cada pregunta puede ser de selección única o múltiple, con fechas de inicio y fin. Hay que tener la cuenta aprobada y un apodo en `/cuenta`.
+- 🌪️ **Lore**: la Grieta, Ralexa, Noira, el Big Onii-chan, las facciones y Ciudad Nueva McOndo. El texto y el elenco se pueden editar en `/admin/lore`; si no hay documento, se usa el canon de `lore.data.ts`.
+- 💬 **Foro** en `/foro`: tableros, temas y respuestas para cuentas aprobadas.
 
 Sitio publicado: https://hugofernandocolmenares.github.io/VengaJustiLolisAlvZNg/
 
@@ -61,8 +62,8 @@ Requisito único: **Settings → Pages → Source: GitHub Actions**. Los PR corr
 ## Configurar Firebase
 1. Crea un proyecto en la consola de Firebase (plan Spark), activa Firestore y Authentication → Google, y agrega `hugofernandocolmenares.github.io` a los dominios autorizados.
 2. Registra una app web y guarda los valores de su `firebaseConfig` como **secrets del repo** (`FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID`). El workflow de deploy los inyecta en el build. En tu PC usa `.env` y `npm run env:local` (ver arriba). [`src/environments/environment.ts`](src/environments/environment.ts) queda **vacío en el repo** y, sin `apiKey`, la app usa el modo demo. **No lo commitees con valores reales.**
-3. Cada push a `main` publica [`firestore.rules`](firestore.rules) y los índices si el repo tiene el secret `FIREBASE_SERVICE_ACCOUNT` (JSON de una cuenta de servicio con permiso para desplegar reglas). Si ese secret no está, el job lo deja pasar y hay que publicarlas a mano: `npx firebase-tools deploy --only firestore:rules,firestore:indexes` contra `vengajustilolisalvz`. El índice `votes (uid ASC, year ASC)` no cambia.
-4. Crea `admins/{tuUID}` en Firestore para tener permisos de admin. Hoy el admin es `dragonscuro@gmail.com` (`KSYfIlDs4BXmIUyQq1r4zbIk3a52`). Las otras cuentas quedan en `users/{uid}` con estado `pending` hasta que un admin las apruebe en `/admin`.
+3. Cada push a `main` publica [`firestore.rules`](firestore.rules) y los índices si el repo tiene el secret `FIREBASE_SERVICE_ACCOUNT` (JSON de una cuenta de servicio con permiso para desplegar reglas). Si ese secret no está, el job falla y hay que publicarlas a mano: `npx firebase-tools deploy --only firestore:rules,firestore:indexes` contra `vengajustilolisalvz`. El índice `votes (uid ASC, year ASC)` no cambia.
+4. Crea `admins/{tuUID}` en Firestore para tener permisos de admin. Hoy el admin es `dragonscuro@gmail.com` (`KSYfIlDs4BXmIUyQq1r4zbIk3a52`). Las otras cuentas quedan en `users/{uid}` con estado `pending` hasta que un admin las apruebe en `/admin/usuarios`. El rol (`user`, `editor` o `admin`) también se cambia ahí.
 
 Paso a paso completo en la [guía de arquitectura](docs/files/guia-arquitectura.md#crear-el-proyecto-firebase-paso-a-paso). No se suben secretos: la config web de Firebase no es secreta (la seguridad la dan [`firestore.rules`](firestore.rules)), pero igual se mantiene fuera del repo; `.env*` y archivos de *service account* están en `.gitignore`.
 
@@ -95,7 +96,7 @@ Current notes for the Angular app. Architecture and design stay in English; the 
 
 - [Architecture](docs/files/architecture.md) — routes, domain boundaries, folder layout, typing, MCP write path
 - [Design](docs/files/design.md) — the comic system as implemented
-- [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `cuenta-desktop.png`, `contest-rejected-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
+- [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `cuenta-desktop.png`, `foro-desktop.png`, `admin-signed-in-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
 
 ## Documentación
 - [Imágenes en Supabase Storage](docs/files/imagenes-supabase.md)

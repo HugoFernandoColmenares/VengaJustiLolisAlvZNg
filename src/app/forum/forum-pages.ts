@@ -1,0 +1,239 @@
+import { DatePipe } from '@angular/common';
+import { Component, effect, inject, input, resource, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { errorText } from '../awards/domain';
+import { IDENTITY } from '../identity/identity.port';
+import { FORUM } from './forum.port';
+
+@Component({
+  selector: 'app-forum-index',
+  imports: [RouterLink],
+  template: `
+    <div class="container page stack">
+      <h1 class="page-title">Foro VJL</h1>
+      <p class="kicker">Cibercafé de la Grieta</p>
+      @if (!identity.user()) {
+        <p class="notice">Entra y espera la aprobación para leer el foro. <a routerLink="/cuenta">Entrar</a></p>
+      } @else if (!identity.user()?.isAdmin && identity.user()?.status !== 'approved') {
+        <p class="notice">Tu cuenta tiene que estar aprobada para entrar al foro.</p>
+      } @else {
+        @if (boards.isLoading()) { <p class="notice" role="status">Cargando tableros…</p> }
+        <ul class="boards">
+          @for (b of boards.value() ?? []; track b.id) {
+            <li class="card board">
+              <a [routerLink]="['/foro', b.id]">
+                <span class="board__name">{{ b.name }}</span>
+                <span class="board__desc">{{ b.description }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  `,
+  styles: `
+    .boards { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.2rem; }
+    .board a { display: flex; flex-direction: column; gap: .4rem; padding: 1.6rem; color: inherit; text-decoration: none; min-height: 4.4rem; }
+    .board__name { font-family: var(--f-display); font-size: 2.4rem; }
+    .board__desc { font-size: 1.6rem; }
+  `,
+})
+export class ForumIndexPage {
+  protected readonly identity = inject(IDENTITY);
+  private readonly forum = inject(FORUM);
+  protected readonly boards = resource({
+    params: () => this.identity.user()?.uid ?? null,
+    loader: async ({ params }) => params ? this.forum.listBoards() : [],
+  });
+}
+
+@Component({
+  selector: 'app-forum-board',
+  imports: [RouterLink, FormsModule, DatePipe],
+  template: `
+    <div class="container page stack">
+      <p class="crumbs"><a routerLink="/foro">Foro</a> » {{ boardName() }}</p>
+      <h1 class="page-title">{{ boardName() }}</h1>
+      @if (err()) { <p class="notice notice--error" role="alert">{{ err() }}</p> }
+      <form class="card card__body" (ngSubmit)="create()">
+        <h2 class="section-title">Nuevo tema</h2>
+        <div class="field"><label for="tt">Título</label><input id="tt" name="tt" [(ngModel)]="title" maxlength="120"></div>
+        <div class="field"><label for="tb">Mensaje</label><textarea id="tb" name="tb" [(ngModel)]="body" maxlength="5000"></textarea></div>
+        <button class="btn btn--yellow" type="submit">Publicar tema</button>
+      </form>
+      <ul class="threads">
+        @for (t of threads.value() ?? []; track t.id) {
+          <li class="card thread">
+            <a [routerLink]="['/foro', boardId(), t.id]">
+              @if (t.pinned) { <span class="badge">Fijado</span> }
+              @if (t.locked) { <span class="badge">Cerrado</span> }
+              <strong>{{ t.title }}</strong>
+              <span class="meta">{{ t.replyCount }} respuestas · {{ t.lastPostAt | date: 'short' }}</span>
+            </a>
+          </li>
+        } @empty { <li class="notice">Todavía no hay temas en este tablero.</li> }
+      </ul>
+    </div>
+  `,
+  styles: `
+    .crumbs { font-family: var(--f-body); }
+    .threads { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1rem; }
+    .thread a { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; padding: 1.4rem; color: inherit; text-decoration: none; min-height: 4.4rem; }
+    .meta { font-size: 1.5rem; color: var(--c-muted); }
+  `,
+})
+export class ForumBoardPage {
+  readonly boardId = input.required<string>();
+  private readonly forum = inject(FORUM);
+  private readonly router = inject(Router);
+  protected title = '';
+  protected body = '';
+  protected readonly err = signal('');
+  private readonly tick = signal(0);
+  protected readonly threads = resource({
+    params: () => ({ id: this.boardId(), tick: this.tick() }),
+    loader: ({ params }) => this.forum.listThreads(params.id),
+  });
+  protected readonly boards = resource({ loader: () => this.forum.listBoards() });
+  protected boardName() {
+    return this.boards.value()?.find(b => b.id === this.boardId())?.name ?? this.boardId();
+  }
+  protected async create() {
+    this.err.set('');
+    try {
+      const id = await this.forum.createThread({ boardId: this.boardId(), title: this.title, body: this.body, tags: [] });
+      await this.router.navigate(['/foro', this.boardId(), id]);
+    } catch (error: unknown) {
+      this.err.set(errorText(error, 'No se pudo crear el tema.'));
+    }
+  }
+}
+
+@Component({
+  selector: 'app-forum-thread',
+  imports: [RouterLink, FormsModule, DatePipe],
+  template: `
+    <div class="container page stack">
+      <p class="crumbs"><a routerLink="/foro">Foro</a> » <a [routerLink]="['/foro', boardId()]">{{ boardId() }}</a> » Tema</p>
+      @if (thread.value(); as t) {
+        <h1 class="page-title">{{ t.title }}</h1>
+        @if (identity.user()?.isStaff) {
+          <div class="actions">
+            <button class="btn" type="button" (click)="mod({ pinned: !t.pinned })">{{ t.pinned ? 'Desfijar' : 'Fijar' }}</button>
+            <button class="btn" type="button" (click)="mod({ locked: !t.locked })">{{ t.locked ? 'Abrir' : 'Cerrar' }}</button>
+            <button class="btn" type="button" (click)="mod({ hidden: !t.hidden })">{{ t.hidden ? 'Mostrar' : 'Ocultar' }}</button>
+          </div>
+        }
+      }
+      @if (err()) { <p class="notice notice--error" role="alert">{{ err() }}</p> }
+      <ul class="posts">
+        @for (p of posts.value() ?? []; track p.id; let i = $index) {
+          <li class="card post">
+            <div class="post__who">
+              <strong>{{ names()[p.authorUid] || 'Habitante' }}</strong>
+              <span class="meta">#{{ i + 1 }} · {{ p.createdAt | date: 'short' }}</span>
+            </div>
+            <div class="post__body">
+              @if (p.quote) { <blockquote>{{ p.quote.author }} escribió: {{ p.quote.excerpt }}</blockquote> }
+              <p>{{ p.body }}</p>
+              <div class="actions">
+                <button class="btn" type="button" (click)="quote(p.authorUid, p.body)">Citar</button>
+                @if (p.authorUid === identity.user()?.uid) { <button class="btn" type="button" (click)="edit(p.id, p.body)">Editar</button> }
+                <button class="btn" type="button" (click)="report(p.id)">Reportar</button>
+              </div>
+            </div>
+          </li>
+        }
+      </ul>
+      @if (!(thread.value()?.locked)) {
+        <form class="card card__body" (ngSubmit)="reply()">
+          <div class="field"><label for="rb">Responder</label><textarea id="rb" name="rb" [(ngModel)]="replyBody" maxlength="5000"></textarea></div>
+          <button class="btn btn--yellow" type="submit">Enviar</button>
+        </form>
+      } @else {
+        <p class="notice">Este tema está cerrado.</p>
+      }
+    </div>
+  `,
+  styles: `
+    .posts { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.2rem; }
+    .post { display: grid; gap: 1.2rem; padding: 1.6rem; }
+    @media (min-width: 768px) { .post { grid-template-columns: 18rem 1fr; } }
+    .post__who { display: flex; flex-direction: column; gap: .4rem; }
+    .meta { font-size: 1.5rem; color: var(--c-muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: .8rem; }
+    blockquote { margin: 0 0 1rem; padding: .8rem 1.2rem; border: 2px solid #000; background: #fff; }
+    .post__body p { white-space: pre-line; }
+  `,
+})
+export class ForumThreadPage {
+  readonly boardId = input.required<string>();
+  readonly threadId = input.required<string>();
+  protected readonly identity = inject(IDENTITY);
+  private readonly forum = inject(FORUM);
+  protected replyBody = '';
+  protected quoted: { author: string; excerpt: string } | null = null;
+  protected readonly err = signal('');
+  private readonly tick = signal(0);
+  protected readonly thread = resource({
+    params: () => ({ id: this.threadId(), tick: this.tick() }),
+    loader: ({ params }) => this.forum.getThread(params.id),
+  });
+  protected readonly posts = resource({
+    params: () => ({ id: this.threadId(), tick: this.tick() }),
+    loader: ({ params }) => this.forum.listThreadPosts(params.id),
+  });
+  protected readonly names = signal<Record<string, string>>({});
+
+  constructor() {
+    effect(() => {
+      const posts = this.posts.value();
+      if (!posts?.length) return;
+      const uids = [...new Set(posts.map(p => p.authorUid))];
+      void Promise.all(uids.map(async uid => {
+        const profile = await this.forum.getPublicProfile(uid);
+        return [uid, profile?.nickname?.trim() || 'Habitante'] as const;
+      })).then(pairs => this.names.set(Object.fromEntries(pairs)));
+    });
+  }
+
+  protected async reply() {
+    this.err.set('');
+    try {
+      await this.forum.reply(this.threadId(), this.replyBody, this.quoted);
+      this.replyBody = '';
+      this.quoted = null;
+      this.tick.update(n => n + 1);
+    } catch (error: unknown) {
+      this.err.set(errorText(error, 'No se pudo responder.'));
+    }
+  }
+  protected quote(uid: string, body: string) {
+    this.quoted = { author: this.names()[uid] || 'Habitante', excerpt: body.slice(0, 140) };
+    this.replyBody = '';
+  }
+  protected async edit(id: string, body: string) {
+    const next = prompt('Editar mensaje', body);
+    if (next == null) return;
+    try {
+      await this.forum.editPost(id, next);
+      this.tick.update(n => n + 1);
+    } catch (error: unknown) {
+      this.err.set(errorText(error, 'No se pudo editar.'));
+    }
+  }
+  protected async report(postId: string) {
+    const reason = prompt('Motivo del reporte');
+    if (!reason) return;
+    try {
+      await this.forum.reportPost(postId, this.threadId(), reason);
+    } catch (error: unknown) {
+      this.err.set(errorText(error, 'No se pudo reportar.'));
+    }
+  }
+  protected async mod(patch: { pinned?: boolean; locked?: boolean; hidden?: boolean }) {
+    await this.forum.moderateThread(this.threadId(), patch);
+    this.tick.update(n => n + 1);
+  }
+}

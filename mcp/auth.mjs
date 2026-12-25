@@ -139,6 +139,8 @@ export async function resolveSession() {
 export async function isAdminUid(uid, token) {
   const result = await getDocument(`admins/${encodeURIComponent(uid)}`, token);
   if (result.status === 200) return true;
+  const user = await getDocument(`users/${encodeURIComponent(uid)}`, token);
+  if (user.status === 200 && user.data?.status === 'approved' && (user.data?.role === 'admin' || user.data?.role === 'editor')) return true;
   if (result.status === 403 || result.status === 404 || result.missing) return false;
   throw new Error('No se pudo confirmar el permiso de admin.');
 }

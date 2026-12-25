@@ -6,16 +6,16 @@ const noon = (year: number, monthIndex: number, day: number) => Date.UTC(year, m
 const seededAt = noon(2026, 0, 15);
 
 export const DEMO_USERS: UserAccount[] = [
-  { uid: 'demo-user', email: 'dragonscuro@gmail.com', displayName: 'Admin de prueba', nickname: 'Feith', birthday: '1996-04-12', photoURL: null, status: 'approved', createdAt: seededAt, approvedAt: seededAt, approvedBy: 'console' },
-  { uid: 'user-kevin', email: 'kevin@example.com', displayName: 'Kevin', nickname: 'Kevin', birthday: null, photoURL: null, status: 'pending', createdAt: seededAt, approvedAt: null, approvedBy: null },
-  { uid: 'user-ralex', email: 'ralex@example.com', displayName: 'Ralex', nickname: 'Ralex', birthday: '1998-06-21', photoURL: null, status: 'pending', createdAt: seededAt, approvedAt: null, approvedBy: null },
-  { uid: 'user-yohane', email: 'yohane@example.com', displayName: 'Yohane', nickname: 'Yohane', birthday: null, photoURL: null, status: 'pending', createdAt: seededAt, approvedAt: null, approvedBy: null },
+  { uid: 'demo-user', email: 'admin@example.com', displayName: 'Admin de prueba', nickname: 'Feith', birthday: '1996-04-12', photoURL: null, status: 'approved', role: 'admin', createdAt: seededAt, approvedAt: seededAt, approvedBy: 'console' },
+  { uid: 'user-kevin', email: 'kevin@example.com', displayName: 'Kevin', nickname: 'Kevin', birthday: null, photoURL: null, status: 'pending', role: 'user', createdAt: seededAt, approvedAt: null, approvedBy: null },
+  { uid: 'user-ralex', email: 'ralex@example.com', displayName: 'Ralex', nickname: 'Ralex', birthday: '1998-06-21', photoURL: null, status: 'pending', role: 'user', createdAt: seededAt, approvedAt: null, approvedBy: null },
+  { uid: 'user-yohane', email: 'yohane@example.com', displayName: 'Yohane', nickname: 'Yohane', birthday: null, photoURL: null, status: 'pending', role: 'user', createdAt: seededAt, approvedAt: null, approvedBy: null },
 ];
 
 export const DEMO_CATEGORIES: Category[] = [
-  { id: 'miembro-del-ano', year: 2026, title: 'Miembro del Año', description: 'El alma (o el caos) del chat.', nominees: ['Feith Noir', 'Kevin', 'Ralex', 'Migueru-san', 'Yohane'], open: true, order: 1 },
-  { id: 'momento-destacado', year: 2026, title: 'Momento Destacado', description: 'Lo que nadie vio venir.', nominees: ['Propuesta 1', 'Propuesta 2', 'Propuesta 3'], open: true, order: 2 },
-  { id: 'admin-del-ano', year: 2026, title: 'Admin del Año', description: 'Quien manejó el caos con maestría. Esta categoría ya cerró: se ven los resultados.', nominees: ['Feith Noir', 'Ralex', 'Rue'], open: false, order: 3 },
+  { id: 'miembro-del-ano', year: 2026, title: 'Miembro del Año', description: 'El alma (o el caos) del chat.', nominees: ['Feith Noir', 'Kevin', 'Ralex', 'Migueru-san', 'Yohane'], open: true, order: 1, choiceMode: 'single' },
+  { id: 'momento-destacado', year: 2026, title: 'Momento Destacado', description: 'Lo que nadie vio venir.', nominees: ['Propuesta 1', 'Propuesta 2', 'Propuesta 3'], open: true, order: 2, choiceMode: 'single' },
+  { id: 'admin-del-ano', year: 2026, title: 'Admin del Año', description: 'Quien manejó el caos con maestría. Esta categoría ya cerró: se ven los resultados.', nominees: ['Feith Noir', 'Ralex', 'Rue'], open: false, order: 3, choiceMode: 'single' },
 ];
 
 export const DEMO_VOTES: Record<string, Vote> = {

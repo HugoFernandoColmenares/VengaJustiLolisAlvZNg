@@ -1,6 +1,6 @@
 # Architecture
 
-**VengaJustiLolis Alv Z** (`vengajusti`) is the group's site for annual awards, ballots, admin posts, the forum, and the canon of La Grieta. It replaces two earlier static sites kept untouched under `legacy/`. The live site is GitHub Pages: `https://hugofernandocolmenares.github.io/VengaJustiLolisAlvZNg/`.
+**VengaJustiLolis Alv Z** (`vengajusti`) is the group's site for annual awards, ballots, admin posts, the forum, and the canon of La Grieta. It replaces two earlier static sites kept untouched under `legacy/`. The live site is Firebase Hosting: `https://vengajustilolisalvz.web.app/`. GitHub Pages redirects there.
 
 This document describes the code as it is. The Spanish [guia-arquitectura.md](guia-arquitectura.md) remains the Firebase console checklist. [imagenes-supabase.md](imagenes-supabase.md) remains the image-upload note. [mcp-escritura.md](mcp-escritura.md) is the operational guide for agent writes.
 
@@ -15,7 +15,7 @@ This document describes the code as it is. The Spanish [guia-arquitectura.md](gu
 | Images | Browser-side WebP resize, then the Supabase Edge Function `vengajusti-upload`. Spark has no Firebase Storage |
 | Tests | Vitest via `ng test` (app), `npm run test:mcp` (connector), `vitest.rules.config.ts` (Firestore rules, needs Java) and `npm run test:smoke` (production CSP) |
 | Agent connector | `npm run mcp`: six read tools always on; write tools behind `MCP_WRITES_ENABLED=1` and an admin ID token |
-| Hosting | GitHub Actions builds `dist/vengajusti/browser` and publishes GitHub Pages. `scripts/spa-404.mjs` adds `404.html` and `.nojekyll` |
+| Hosting | Firebase Hosting serves `dist/vengajusti/browser` at `https://vengajustilolisalvz.web.app/`. GitHub Actions still builds and tests; Pages publishes a redirect |
 | Node | 24. Angular 22 requires `^22.22.3`, `^24.15`, or `>=26` |
 
 `src/environments/environment.ts` ships with an empty Firebase web config. `provideBackend()` loads `FirebaseBackend` only when `apiKey` is set, and that chunk is lazy (about 147 kB transferred). An empty key, which is the repo default and what `npm start` uses without `.env`, selects demo mode.
@@ -136,7 +136,7 @@ Image upload verifies a Firebase ID token with Google's JWKS and then reads `adm
 
 The CSP in `src/index.html` keeps `script-src` without `'unsafe-inline'`. Production beasties injects one inline script that flips the global stylesheet from `media="print"` to `media="all"`; that script is allowed by hash. Google sign-in loads `apis.google.com`. If a failed popup happens, `/cuenta` and `/admin` show a `role="alert"` notice.
 
-`npm run build` completes with an initial payload of about 331 kB raw / 94 kB transferred, and the Firebase chunk lazy. Fonts are self-hosted under `fonts/`. No budget error. The production base href is `/VengaJustiLolisAlvZNg/`.
+`npm run build` completes with an initial payload of about 331 kB raw / 94 kB transferred, and the Firebase chunk lazy. Fonts are self-hosted under `fonts/`. No budget error. The production base href is `/`.
 
 ## Local run
 

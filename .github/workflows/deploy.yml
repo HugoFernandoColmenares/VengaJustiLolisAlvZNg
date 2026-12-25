@@ -1,4 +1,4 @@
-name: Deploy a GitHub Pages
+name: Deploy
 
 on:
   push:
@@ -37,9 +37,10 @@ jobs:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
       - run: npm run build
       - run: npm run test:smoke
+      - run: node scripts/pages-redirect.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/vengajusti/browser
+          path: dist/pages-redirect
   deploy:
     needs: build
     runs-on: ubuntu-latest

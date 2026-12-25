@@ -53,7 +53,7 @@
                 }
               ],
               "outputHashing": "all",
-              "baseHref": "/VengaJustiLolisAlvZNg/"
+              "baseHref": "/"
             },
             "development": {
               "optimization": false,

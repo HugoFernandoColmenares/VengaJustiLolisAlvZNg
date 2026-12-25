@@ -9,7 +9,7 @@
 | Imágenes | Supabase Storage, bucket público `vengajusti` (Firebase Storage exige Blaze). Ver [imagenes-supabase.md](imagenes-supabase.md) |
 | Modo sin credenciales | `LocalBackend` sobre `localStorage` |
 | Pruebas | Vitest (builder `@angular/build:unit-test`) |
-| Hosting | GitHub Pages en `/VengaJustiLolisAlvZNg/` con GitHub Actions |
+| Hosting | Firebase Hosting en `https://vengajustilolisalvz.web.app/` (plan Spark). GitHub Pages redirige ahí |
 | Node | 24 LTS (Angular 22 exige `^22.22.3 || ^24.15 || >=26`) |
 
 ## Estructura de carpetas
@@ -112,10 +112,10 @@ Pruebas con el emulador, sin tocar el proyecto real: `npm run test:rules` (`fire
 1. Entra a https://console.firebase.google.com con tu cuenta de Google → **Agregar proyecto** → nombre `vengajusti` → puedes desactivar Google Analytics. El plan por defecto es **Spark** (gratis); no agregues tarjeta.
 2. **Build → Firestore Database → Crear base de datos** → modo producción → región `southamerica-east1` (São Paulo) o `us-central1`.
 3. **Build → Authentication → Comenzar → Método de acceso → Google → Habilitar** (elige el email de soporte).
-4. **Authentication → Configuración → Dominios autorizados → Agregar dominio:** `hugofernandocolmenares.github.io` (y `localhost` ya viene).
+4. **Authentication → Configuración → Dominios autorizados → Agregar dominio:** `vengajustilolisalvz.web.app` y `vengajustilolisalvz.firebaseapp.com` (y `localhost` ya viene).
 5. **Configuración del proyecto (⚙️) → Tus apps → Web (`</>`)** → apodo `vengajusti-web` → *no* marques Firebase Hosting → copia el objeto `firebaseConfig`.
-6. **No pegues la config en el repo.** Ve a GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret** y crea: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID`. El workflow `deploy.yml` ejecuta `scripts/inject-firebase-env.mjs`, que escribe esos valores en `src/environments/environment.ts` **solo dentro del runner** antes de `npm run build`; el archivo del repo se queda con valores vacíos. Luego relanza el workflow (**Actions → Deploy a GitHub Pages → Run workflow**).
-   - La `apiKey` web de Firebase **no es un secreto** (termina dentro del JS público): la seguridad la dan las reglas de Firestore y Auth. Se deja fuera del repo para no atarla al historial, poder rotarla sin commits y evitar alertas de escáneres. Restringe la key en **Google Cloud Console → APIs y servicios → Credenciales** a los referers `https://hugofernandocolmenares.github.io/*` y `http://localhost:*`.
+6. **No pegues la config en el repo.** Ve a GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret** y crea: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID`. El workflow `deploy.yml` ejecuta `scripts/inject-firebase-env.mjs`, que escribe esos valores en `src/environments/environment.ts` **solo dentro del runner** antes de `npm run build`; el archivo del repo se queda con valores vacíos. Luego relanza el workflow (**Actions → Deploy → Run workflow**).
+   - La `apiKey` web de Firebase **no es un secreto** (termina dentro del JS público): la seguridad la dan las reglas de Firestore y Auth. Se deja fuera del repo para no atarla al historial, poder rotarla sin commits y evitar alertas de escáneres. Si restringes la key en **Google Cloud Console → APIs y servicios → Credenciales**, incluye `https://vengajustilolisalvz.web.app/*`, `https://vengajustilolisalvz.firebaseapp.com/*` y `http://localhost:*`.
    - Para probar en tu PC: copia `.env.example` a `.env`, completa las variables y corre `npm run env:local && npm start`. Eso escribe `src/environments/environment.ts`; **no lo commitees con valores reales** (`git restore src/environments/environment.ts`).
    - **Nunca** subas archivos de *service account* (`*-firebase-adminsdk-*.json`, `serviceAccount*.json`) ni `.env*`: están en `.gitignore`. Esos sí son secretos.
 7. Despliega reglas e índices desde tu PC:
@@ -126,13 +126,14 @@ Pruebas con el emulador, sin tocar el proyecto real: `npm run test:rules` (`fire
    ```
 8. En **Firestore → Iniciar colección** crea `admins` con el documento `KSYfIlDs4BXmIUyQq1r4zbIk3a52` (cuenta `dragonscuro@gmail.com`; campo opcional `name`). La app no escribe esa colección.
 9. Ya como admin, ve a `/admin`: en **Votaciones** crea las preguntas del año (selección única o múltiple, fechas de inicio y fin), en **Blog** publica o edita el post de premios con el año (queda en `/posts/premios-2026`) y, en **Usuarios**, aprueba a quien corresponda. Las cuentas que ya existen entran en `pending` la primera vez que vuelven a iniciar sesión.
-10. Commit + push a `main` → el workflow publica en Pages y, si existe `FIREBASE_SERVICE_ACCOUNT`, también las reglas y los índices.
+10. Publica el sitio con `npx -y firebase-tools@latest deploy --only hosting --project vengajustilolisalvz`. Commit + push a `main` deja en Pages la redirección y, si existe `FIREBASE_SERVICE_ACCOUNT`, también las reglas y los índices.
 
 ## Flujo de despliegue
-1. `push` a `main` (o *Run workflow* manual) dispara `.github/workflows/deploy.yml`.
-2. Node 24 → `npm ci` → `npm test` → `npm run build` (= `ng build` con `baseHref /VengaJustiLolisAlvZNg/` + `scripts/spa-404.mjs` que crea `404.html` y `.nojekyll`).
-3. Se sube `dist/vengajusti/browser` como artefacto y `actions/deploy-pages` lo publica.
-4. **Una sola vez:** en GitHub → Settings → Pages → *Build and deployment* → **Source: GitHub Actions**.
+1. El sitio se publica en Firebase Hosting con `npx -y firebase-tools@latest deploy --only hosting --project vengajustilolisalvz`, después de `npm run env:local` y `npm run build` (`baseHref /`).
+2. `push` a `main` (o *Run workflow* manual) dispara `.github/workflows/deploy.yml`.
+3. Node 24 → `npm ci` → `npm test` → `npm run build` → `scripts/pages-redirect.mjs`.
+4. GitHub Pages publica la redirección hacia `https://vengajustilolisalvz.web.app/`.
+5. Si existe `FIREBASE_SERVICE_ACCOUNT`, el mismo workflow publica reglas e índices.
 
 En los PR corre `ci.yml` (tests + build) sin desplegar.
 
@@ -143,5 +144,5 @@ npm start              # dev server en http://localhost:4200
 npm test -- --watch=false
 npm run test:rules     # emulador Firestore; no despliega reglas
 npm run build          # build de producción + 404.html
-npm run serve:dist     # sirve el build en http://localhost:4300/VengaJustiLolisAlvZNg/
+npm run serve:dist     # sirve el build en http://localhost:4300/
 ```

@@ -8,7 +8,7 @@ Sitio oficial del grupo **VengaJustiLolis Alv Z**: un chat de WhatsApp que se vo
 - 🌪️ **Lore**: la Grieta, Ralexa, Noira, el Big Onii-chan, las facciones y Ciudad Nueva McOndo. El texto y el elenco se pueden editar en `/admin/lore`; si no hay documento, se usa el canon de `lore.data.ts`.
 - 💬 **Foro** en `/foro`: tableros, temas y respuestas para cuentas aprobadas.
 
-Sitio publicado: https://hugofernandocolmenares.github.io/VengaJustiLolisAlvZNg/
+Sitio publicado: https://vengajustilolisalvz.web.app/
 
 ## Orígenes
 Este repo fusiona dos sitios anteriores de [FeithNoir](https://github.com/FeithNoir):
@@ -20,7 +20,7 @@ Este repo fusiona dos sitios anteriores de [FeithNoir](https://github.com/FeithN
 - **Angular 22** (standalone, signals, `resource()`, `@if/@for`, rutas lazy, zoneless) + SCSS
 - **Firebase** (Firestore + Auth con Google, plan Spark gratis) detrás de una interfaz; sin credenciales funciona en **modo demo** con `localStorage`
 - **Imágenes** en Supabase Storage (el plan Spark no incluye Firebase Storage). Solo admins suben, por una Edge Function
-- **Vitest** para pruebas · **GitHub Actions** + **GitHub Pages** para publicar
+- **Vitest** para pruebas · **Firebase Hosting** (plan Spark) para publicar · GitHub Pages redirige a la URL nueva
 - Node **24** (Angular 22 requiere `^22.22.3`, `^24.15` o `>=26`)
 
 ## Correr en local
@@ -36,8 +36,8 @@ npm run test:smoke   # CSP del build: hash de beasties, hoja global y apis.googl
 
 ## Build
 ```bash
-npm run build        # dist/vengajusti/browser (+ 404.html y .nojekyll para Pages)
-npm run serve:dist   # http://localhost:4300/VengaJustiLolisAlvZNg/ (igual que en Pages)
+npm run build        # dist/vengajusti/browser (+ 404.html y rutas estáticas)
+npm run serve:dist   # http://localhost:4300/ (igual que en Firebase Hosting)
 npm run test:smoke   # falla si la CSP bloquea el CSS global o el acceso con Google
 ```
 
@@ -56,11 +56,20 @@ npm start
 `.env` está en `.gitignore` (`.env.example` sí se versiona, con valores vacíos). El script escribe en [`src/environments/environment.ts`](src/environments/environment.ts). **No commitees ese archivo con valores reales** después de correrlo: cuando termines de probar, vuelve a dejarlo vacío con `git restore src/environments/environment.ts`. Si no hay `.env` o falta `FIREBASE_API_KEY`, no toca nada y la app sigue en modo demo.
 
 ## Deploy
-Cada push a `main` ejecuta `.github/workflows/deploy.yml` (tests → build → GitHub Pages).
-Requisito único: **Settings → Pages → Source: GitHub Actions**. Los PR corren `ci.yml` sin desplegar.
+El sitio público es Firebase Hosting en el plan Spark:
+
+```bash
+npm run env:local
+npm run build
+npx -y firebase-tools@latest deploy --only hosting --project vengajustilolisalvz
+git restore src/environments/environment.ts
+```
+
+Cada push a `main` ejecuta `.github/workflows/deploy.yml`: tests, build, reglas de Firestore y una redirección en GitHub Pages hacia `https://vengajustilolisalvz.web.app/`.
+Los PR corren `ci.yml` sin desplegar.
 
 ## Configurar Firebase
-1. Crea un proyecto en la consola de Firebase (plan Spark), activa Firestore y Authentication → Google, y agrega `hugofernandocolmenares.github.io` a los dominios autorizados.
+1. Crea un proyecto en la consola de Firebase (plan Spark), activa Firestore y Authentication → Google, y agrega `vengajustilolisalvz.web.app` a los dominios autorizados.
 2. Registra una app web y guarda los valores de su `firebaseConfig` como **secrets del repo** (`FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID`). El workflow de deploy los inyecta en el build. En tu PC usa `.env` y `npm run env:local` (ver arriba). [`src/environments/environment.ts`](src/environments/environment.ts) queda **vacío en el repo** y, sin `apiKey`, la app usa el modo demo. **No lo commitees con valores reales.**
 3. Cada push a `main` publica [`firestore.rules`](firestore.rules) y los índices si el repo tiene el secret `FIREBASE_SERVICE_ACCOUNT` (JSON de una cuenta de servicio con permiso para desplegar reglas). Si ese secret no está, el job falla y hay que publicarlas a mano: `npx firebase-tools deploy --only firestore:rules,firestore:indexes` contra `vengajustilolisalvz`. El índice `votes (uid ASC, year ASC)` no cambia.
 4. Crea `admins/{tuUID}` en Firestore para tener permisos de admin. Hoy el admin es `dragonscuro@gmail.com` (`KSYfIlDs4BXmIUyQq1r4zbIk3a52`). Las otras cuentas quedan en `users/{uid}` con estado `pending` hasta que un admin las apruebe en `/admin/usuarios`. El rol (`user`, `editor` o `admin`) también se cambia ahí.

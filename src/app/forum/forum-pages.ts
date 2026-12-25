@@ -2,9 +2,18 @@ import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { errorText } from '../awards/domain';
+import { canParticipate, errorText, hasNickname } from '../awards/domain';
+import { AppUser } from '../core/backend/models';
 import { IDENTITY } from '../identity/identity.port';
 import { FORUM } from './forum.port';
+
+function forumAccess(current: AppUser | null) {
+  return {
+    signedIn: !!current,
+    canRead: canParticipate(current),
+    canWrite: canParticipate(current) && hasNickname(current),
+  };
+}
 
 @Component({
   selector: 'app-forum-index',
@@ -56,24 +65,40 @@ export class ForumIndexPage {
       <p class="crumbs"><a routerLink="/foro">Foro</a> » {{ boardName() }}</p>
       <h1 class="page-title">{{ boardName() }}</h1>
       @if (err()) { <p class="notice notice--error" role="alert">{{ err() }}</p> }
-      <form class="card card__body" (ngSubmit)="create()">
-        <h2 class="section-title">Nuevo tema</h2>
-        <div class="field"><label for="tt">Título</label><input id="tt" name="tt" [(ngModel)]="title" maxlength="120"></div>
-        <div class="field"><label for="tb">Mensaje</label><textarea id="tb" name="tb" [(ngModel)]="body" maxlength="5000"></textarea></div>
-        <button class="btn btn--yellow" type="submit">Publicar tema</button>
-      </form>
-      <ul class="threads">
-        @for (t of threads.value() ?? []; track t.id) {
-          <li class="card thread">
-            <a [routerLink]="['/foro', boardId(), t.id]">
-              @if (t.pinned) { <span class="badge">Fijado</span> }
-              @if (t.locked) { <span class="badge">Cerrado</span> }
-              <strong>{{ t.title }}</strong>
-              <span class="meta">{{ t.replyCount }} respuestas · {{ t.lastPostAt | date: 'short' }}</span>
-            </a>
-          </li>
-        } @empty { <li class="notice">Todavía no hay temas en este tablero.</li> }
-      </ul>
+      @if (!access().signedIn) {
+        <p class="notice">Entra y espera la aprobación para leer el foro. <a routerLink="/cuenta">Entrar</a></p>
+      } @else if (!access().canRead) {
+        <p class="notice">Tu cuenta tiene que estar aprobada para entrar al foro.</p>
+      } @else {
+        @if (access().canWrite) {
+          <form class="card card__body" (ngSubmit)="create()">
+            <h2 class="section-title">Nuevo tema</h2>
+            <div class="field"><label for="tt">Título</label><input id="tt" name="tt" [(ngModel)]="title" maxlength="120"></div>
+            <div class="field"><label for="tb">Mensaje</label><textarea id="tb" name="tb" [(ngModel)]="body" maxlength="5000"></textarea></div>
+            <button class="btn btn--yellow" type="submit">Publicar tema</button>
+          </form>
+        } @else {
+          <p class="notice">Guarda un apodo en <a routerLink="/cuenta">tu cuenta</a> para publicar.</p>
+        }
+        @if (threads.isLoading()) { <p class="notice" role="status">Cargando temas…</p> }
+        @if (threads.error()) { <p class="notice notice--error" role="alert">No se pudieron cargar los temas.</p> }
+        <ul class="threads">
+          @for (t of threads.value() ?? []; track t.id) {
+            <li class="card thread">
+              <a [routerLink]="['/foro', boardId(), t.id]">
+                @if (t.pinned) { <span class="badge">Fijado</span> }
+                @if (t.locked) { <span class="badge">Cerrado</span> }
+                <strong>{{ t.title }}</strong>
+                <span class="meta">{{ t.replyCount }} respuestas · {{ t.lastPostAt | date: 'short' }}</span>
+              </a>
+            </li>
+          } @empty {
+            @if (!threads.isLoading() && !threads.error()) {
+              <li class="notice">Todavía no hay temas en este tablero.</li>
+            }
+          }
+        </ul>
+      }
     </div>
   `,
   styles: `
@@ -85,15 +110,17 @@ export class ForumIndexPage {
 })
 export class ForumBoardPage {
   readonly boardId = input.required<string>();
+  protected readonly identity = inject(IDENTITY);
   private readonly forum = inject(FORUM);
   private readonly router = inject(Router);
   protected title = '';
   protected body = '';
   protected readonly err = signal('');
   private readonly tick = signal(0);
+  protected readonly access = () => forumAccess(this.identity.user());
   protected readonly threads = resource({
-    params: () => ({ id: this.boardId(), tick: this.tick() }),
-    loader: ({ params }) => this.forum.listThreads(params.id),
+    params: () => ({ id: this.boardId(), tick: this.tick(), uid: this.identity.user()?.uid ?? null, canRead: this.access().canRead }),
+    loader: ({ params }) => params.canRead ? this.forum.listThreads(params.id) : Promise.resolve([]),
   });
   protected readonly boards = resource({ loader: () => this.forum.listBoards() });
   protected boardName() {
@@ -116,43 +143,55 @@ export class ForumBoardPage {
   template: `
     <div class="container page stack">
       <p class="crumbs"><a routerLink="/foro">Foro</a> » <a [routerLink]="['/foro', boardId()]">{{ boardId() }}</a> » Tema</p>
-      @if (thread.value(); as t) {
-        <h1 class="page-title">{{ t.title }}</h1>
-        @if (identity.user()?.isStaff) {
-          <div class="actions">
-            <button class="btn" type="button" (click)="mod({ pinned: !t.pinned })">{{ t.pinned ? 'Desfijar' : 'Fijar' }}</button>
-            <button class="btn" type="button" (click)="mod({ locked: !t.locked })">{{ t.locked ? 'Abrir' : 'Cerrar' }}</button>
-            <button class="btn" type="button" (click)="mod({ hidden: !t.hidden })">{{ t.hidden ? 'Mostrar' : 'Ocultar' }}</button>
-          </div>
-        }
-      }
-      @if (err()) { <p class="notice notice--error" role="alert">{{ err() }}</p> }
-      <ul class="posts">
-        @for (p of posts.value() ?? []; track p.id; let i = $index) {
-          <li class="card post">
-            <div class="post__who">
-              <strong>{{ names()[p.authorUid] || 'Habitante' }}</strong>
-              <span class="meta">#{{ i + 1 }} · {{ p.createdAt | date: 'short' }}</span>
-            </div>
-            <div class="post__body">
-              @if (p.quote) { <blockquote>{{ p.quote.author }} escribió: {{ p.quote.excerpt }}</blockquote> }
-              <p>{{ p.body }}</p>
-              <div class="actions">
-                <button class="btn" type="button" (click)="quote(p.authorUid, p.body)">Citar</button>
-                @if (p.authorUid === identity.user()?.uid) { <button class="btn" type="button" (click)="edit(p.id, p.body)">Editar</button> }
-                <button class="btn" type="button" (click)="report(p.id)">Reportar</button>
-              </div>
-            </div>
-          </li>
-        }
-      </ul>
-      @if (!(thread.value()?.locked)) {
-        <form class="card card__body" (ngSubmit)="reply()">
-          <div class="field"><label for="rb">Responder</label><textarea id="rb" name="rb" [(ngModel)]="replyBody" maxlength="5000"></textarea></div>
-          <button class="btn btn--yellow" type="submit">Enviar</button>
-        </form>
+      @if (!access().signedIn) {
+        <p class="notice">Entra y espera la aprobación para leer el foro. <a routerLink="/cuenta">Entrar</a></p>
+      } @else if (!access().canRead) {
+        <p class="notice">Tu cuenta tiene que estar aprobada para entrar al foro.</p>
       } @else {
-        <p class="notice">Este tema está cerrado.</p>
+        @if (thread.value(); as t) {
+          <h1 class="page-title">{{ t.title }}</h1>
+          @if (identity.user()?.isStaff) {
+            <div class="actions">
+              <button class="btn" type="button" (click)="mod({ pinned: !t.pinned })">{{ t.pinned ? 'Desfijar' : 'Fijar' }}</button>
+              <button class="btn" type="button" (click)="mod({ locked: !t.locked })">{{ t.locked ? 'Abrir' : 'Cerrar' }}</button>
+              <button class="btn" type="button" (click)="mod({ hidden: !t.hidden })">{{ t.hidden ? 'Mostrar' : 'Ocultar' }}</button>
+            </div>
+          }
+        }
+        @if (err()) { <p class="notice notice--error" role="alert">{{ err() }}</p> }
+        @if (posts.isLoading()) { <p class="notice" role="status">Cargando mensajes…</p> }
+        @if (posts.error()) { <p class="notice notice--error" role="alert">No se pudieron cargar los mensajes.</p> }
+        <ul class="posts">
+          @for (p of posts.value() ?? []; track p.id; let i = $index) {
+            <li class="card post">
+              <div class="post__who">
+                <strong>{{ names()[p.authorUid] || 'Habitante' }}</strong>
+                <span class="meta">#{{ i + 1 }} · {{ p.createdAt | date: 'short' }}</span>
+              </div>
+              <div class="post__body">
+                @if (p.quote) { <blockquote>{{ p.quote.author }} escribió: {{ p.quote.excerpt }}</blockquote> }
+                <p>{{ p.body }}</p>
+                @if (access().canWrite) {
+                  <div class="actions">
+                    <button class="btn" type="button" (click)="quote(p.authorUid, p.body)">Citar</button>
+                    @if (p.authorUid === identity.user()?.uid) { <button class="btn" type="button" (click)="edit(p.id, p.body)">Editar</button> }
+                    <button class="btn" type="button" (click)="report(p.id)">Reportar</button>
+                  </div>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+        @if (thread.value()?.locked) {
+          <p class="notice">Este tema está cerrado.</p>
+        } @else if (access().canWrite) {
+          <form class="card card__body" (ngSubmit)="reply()">
+            <div class="field"><label for="rb">Responder</label><textarea id="rb" name="rb" [(ngModel)]="replyBody" maxlength="5000"></textarea></div>
+            <button class="btn btn--yellow" type="submit">Enviar</button>
+          </form>
+        } @else {
+          <p class="notice">Guarda un apodo en <a routerLink="/cuenta">tu cuenta</a> para responder.</p>
+        }
       }
     </div>
   `,
@@ -176,13 +215,14 @@ export class ForumThreadPage {
   protected quoted: { author: string; excerpt: string } | null = null;
   protected readonly err = signal('');
   private readonly tick = signal(0);
+  protected readonly access = () => forumAccess(this.identity.user());
   protected readonly thread = resource({
-    params: () => ({ id: this.threadId(), tick: this.tick() }),
-    loader: ({ params }) => this.forum.getThread(params.id),
+    params: () => ({ id: this.threadId(), tick: this.tick(), canRead: this.access().canRead }),
+    loader: ({ params }) => params.canRead ? this.forum.getThread(params.id) : Promise.resolve(null),
   });
   protected readonly posts = resource({
-    params: () => ({ id: this.threadId(), tick: this.tick() }),
-    loader: ({ params }) => this.forum.listThreadPosts(params.id),
+    params: () => ({ id: this.threadId(), tick: this.tick(), canRead: this.access().canRead }),
+    loader: ({ params }) => params.canRead ? this.forum.listThreadPosts(params.id) : Promise.resolve([]),
   });
   protected readonly names = signal<Record<string, string>>({});
 

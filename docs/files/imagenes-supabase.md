@@ -79,7 +79,7 @@ Archivo de la función: `supabase/functions/vengajusti-upload/index.ts`. La vali
 - **Quién puede subir.** Con ese mismo token se lee `admins/{uid}` y, si no existe, `users/{uid}`. Una cuenta aprobada con rol `admin` o `editor` también pasa. Si ninguna de las dos lecturas autoriza, la función devuelve **403**. Token ausente o inválido: **401**.
 - **Qué se acepta.** Más de 3 MB → **413**. Tipo que no sea WebP, JPEG, PNG o AVIF, o un `Content-Type` que no coincide con los bytes → **415**. El nombre final lo pone la función (`<uuid>.<ext>`), no el cliente.
 - **Borrar.** `DELETE` con `{ "path": "<ruta o URL pública>" }` también exige admin. La ruta tiene que ser `posts|categories|nominees/<uuid>.<ext>` de este bucket. No hay forma de salir de la carpeta con `..` ni de apuntar a otro proyecto.
-- **CORS.** Solo `https://hugofernandocolmenares.github.io`, `https://feithnoir.github.io` y `http://localhost:4200`, incluido el `OPTIONS`.
+- **CORS.** Solo `https://vengajustilolisalvz.web.app`, `https://vengajustilolisalvz.firebaseapp.com`, `https://hugofernandocolmenares.github.io`, `https://feithnoir.github.io` y `http://localhost:4200`, incluido el `OPTIONS`.
 - **Lectura.** El bucket es público: quien tenga la URL ve la imagen. Las rutas llevan un UUID, así que no se pueden enumerar. No subas nada que no pueda ver todo el grupo.
 - **La llave.** `SUPABASE_SERVICE_ROLE_KEY` salta las políticas. No va en `environment.ts`, ni en el bundle, ni en un `.env` de este repo.
 

@@ -97,7 +97,7 @@ const server = spawn(process.execPath, ['scripts/serve-dist.mjs'], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 
-const url = `http://127.0.0.1:${port}/VengaJustiLolisAlvZNg/`;
+const url = `http://127.0.0.1:${port}/`;
 try {
   await waitFor(url);
   const dumped = spawnSync(browser, [

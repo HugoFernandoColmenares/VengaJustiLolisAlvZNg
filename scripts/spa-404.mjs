@@ -8,7 +8,7 @@ const staticRoutes = [
   'premios', 'premios/2025', 'premios/2026', 'votar', 'lore', 'personajes',
   'posts', 'posts/premios-2025', 'posts/premios-2026', 'cuenta', 'admin',
   'admin/usuarios', 'admin/blog', 'admin/votaciones', 'admin/archivo', 'admin/lore', 'admin/sitio', 'admin/foro',
-  'foro',
+  'foro', 'foro/general', 'foro/proyectos', 'foro/juegos', 'foro/sugerencias', 'foro/offtopic',
 ];
 copyFileSync(`${dir}/index.html`, `${dir}/404.html`);
 for (const r of staticRoutes) {

@@ -1,6 +1,6 @@
 import { Meta, Title } from '@angular/platform-browser';
 
-export const SITE_ORIGIN = 'https://hugofernandocolmenares.github.io/VengaJustiLolisAlvZNg';
+export const SITE_ORIGIN = 'https://vengajustilolisalvz.web.app';
 export const DEFAULT_TITLE = 'VengaJustiLolis Alv Z — Premios, lore y caos de la Grieta';
 export const DEFAULT_DESCRIPTION = 'Sitio oficial de VengaJustiLolis Alv Z: los premios anuales del grupo, la votación, los posts y el lore de la Grieta.';
 const DEFAULT_SOCIAL = 'Premios anuales, votación y lore de la Grieta. Caos dimensional garantizado.';

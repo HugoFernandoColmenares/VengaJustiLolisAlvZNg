@@ -333,8 +333,11 @@ export class FirebaseBackend implements Backend {
   }
   async listThreads(boardId: string) {
     this.requireForum();
-    const snap = await getDocs(query(collection(this.db, 'forum_threads'), where('boardId', '==', boardId)));
     const staff = this.user()?.isStaff;
+    const threads = collection(this.db, 'forum_threads');
+    const snap = await getDocs(staff
+      ? query(threads, where('boardId', '==', boardId))
+      : query(threads, where('boardId', '==', boardId), where('hidden', '==', false)));
     return snap.docs.map(item => asThread(item.id, item.data()))
       .filter(t => staff || !t.hidden)
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastPostAt - a.lastPostAt);
@@ -349,8 +352,11 @@ export class FirebaseBackend implements Backend {
   }
   async listThreadPosts(threadId: string) {
     this.requireForum();
-    const snap = await getDocs(query(collection(this.db, 'forum_posts'), where('threadId', '==', threadId)));
     const staff = this.user()?.isStaff;
+    const posts = collection(this.db, 'forum_posts');
+    const snap = await getDocs(staff
+      ? query(posts, where('threadId', '==', threadId))
+      : query(posts, where('threadId', '==', threadId), where('hidden', '==', false)));
     return snap.docs.map(item => asForumPost(item.id, item.data()))
       .filter(p => staff || !p.hidden)
       .sort((a, b) => a.createdAt - b.createdAt);

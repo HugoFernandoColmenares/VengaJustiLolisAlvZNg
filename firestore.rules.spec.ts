@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, runTransaction, increment } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, runTransaction, increment, query, where } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 
 const PROJECT = 'demo-vengajusti';
@@ -267,6 +267,36 @@ describe('post_drafts', () => {
     await assertFails(setDoc(doc(admin, 'post_drafts/d-vacio-aaaaaaaa'), { ...draft('admin1'), body: '' }));
     await assertFails(setDoc(doc(admin, 'post_drafts/d-foto-aaaaaaaa'), { ...draft('admin1'), image: 'https://cdn.example/a.webp' }));
     await assertFails(setDoc(doc(admin, 'post_drafts/d-extra-aaaaaaaa'), { ...draft('admin1'), extra: true }));
+  });
+});
+
+describe('foro', () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'forum_threads/visible'), {
+        boardId: 'general', title: 'Hilo visible', hidden: false, pinned: false, locked: false, replyCount: 0,
+      });
+      await setDoc(doc(db, 'forum_threads/oculto'), {
+        boardId: 'general', title: 'Hilo oculto', hidden: true, pinned: false, locked: false, replyCount: 0,
+      });
+      await setDoc(doc(db, 'forum_posts/p1'), { threadId: 'visible', boardId: 'general', body: 'Hola', hidden: false });
+      await setDoc(doc(db, 'forum_posts/p2'), { threadId: 'visible', boardId: 'general', body: 'Oculto', hidden: true });
+    });
+  });
+
+  it('un aprobado lista temas y mensajes solo con hidden == false', async () => {
+    const member = testEnv.authenticatedContext('aprobada', { email: 'aprobada@example.com' }).firestore();
+    await assertSucceeds(getDocs(query(collection(member, 'forum_threads'), where('boardId', '==', 'general'), where('hidden', '==', false))));
+    await assertFails(getDocs(query(collection(member, 'forum_threads'), where('boardId', '==', 'general'))));
+    await assertSucceeds(getDocs(query(collection(member, 'forum_posts'), where('threadId', '==', 'visible'), where('hidden', '==', false))));
+    await assertFails(getDocs(query(collection(member, 'forum_posts'), where('threadId', '==', 'visible'))));
+  });
+
+  it('el staff puede listar temas y mensajes sin filtrar hidden', async () => {
+    const admin = testEnv.authenticatedContext('admin1', { email: 'admin@example.com' }).firestore();
+    await assertSucceeds(getDocs(query(collection(admin, 'forum_threads'), where('boardId', '==', 'general'))));
+    await assertSucceeds(getDocs(query(collection(admin, 'forum_posts'), where('threadId', '==', 'visible'))));
   });
 });
 

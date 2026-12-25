@@ -23,6 +23,8 @@ export const ALLOWED_ORIGINS = [
   'https://hugofernandocolmenares.github.io',
   'https://feithnoir.github.io',
   'http://localhost:4200',
+  'https://vengajustilolisalvz.web.app',
+  'https://vengajustilolisalvz.firebaseapp.com',
 ] as const;
 
 export const ALLOWED_FOLDERS = ['posts', 'categories', 'nominees'] as const;

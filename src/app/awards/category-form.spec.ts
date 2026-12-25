@@ -16,6 +16,7 @@ const awards: AwardsPort = {
   myVotes: async () => ({}),
   castVote: async () => undefined,
   tally: async () => [],
+  listComments: async () => [],
 };
 
 const identity: IdentityPort = {

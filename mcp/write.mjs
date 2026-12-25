@@ -485,7 +485,8 @@ export async function saveAwardCategory(input) {
     const year = input.year;
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('Año de premios inválido.');
     const title = String(input.title ?? '').trim();
-    const nominees = Array.isArray(input.nominees) ? input.nominees.map(name => String(name).trim()).filter(Boolean) : [];
+    const choiceMode = input.choice_mode === 'multiple' || input.choice_mode === 'text' ? input.choice_mode : 'single';
+    const nominees = choiceMode === 'text' ? [] : (Array.isArray(input.nominees) ? input.nominees.map(name => String(name).trim()).filter(Boolean) : []);
     const categorySlug = input.id ? String(input.id).trim() : slug(title);
     if (!/^[a-z0-9-]+$/.test(categorySlug)) throw new Error('El slug solo admite minúsculas, números y guiones.');
     const existing = await loadCategory(year, categorySlug, session.token);
@@ -500,8 +501,8 @@ export async function saveAwardCategory(input) {
     const nomineeImages = input.nominee_images !== undefined
       ? input.nominee_images
       : (Array.isArray(existing?.nomineeImages) ? existing.nomineeImages : []);
-    const problem = categoryWriteProblem({ title, nominees, open, order, image })
-      ?? nomineeProblem(nominees)
+    const problem = categoryWriteProblem({ title, nominees, open, order, image, choiceMode })
+      ?? (choiceMode === 'text' ? null : nomineeProblem(nominees))
       ?? nomineeImagesProblem(nominees, nomineeImages)
       ?? imageProblem(image);
     if (problem) throw new Error(problem);
@@ -519,6 +520,7 @@ export async function saveAwardCategory(input) {
       title,
       description,
       nominees,
+      choiceMode,
       open,
       order,
       image,

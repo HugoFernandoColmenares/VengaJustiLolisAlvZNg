@@ -153,6 +153,19 @@ describe('LocalBackend', () => {
     await expect(unnamed.castVote(2026, 'miembro-del-ano', 'Kevin')).rejects.toThrow(/apodo/);
   });
 
+  it('acepta un comentario de texto y lo publica al cerrar la pregunta', async () => {
+    const b = new LocalBackend();
+    await b.signIn();
+    const question = (await b.listCategories(2026)).find(c => c.id === 'comentario-del-ano');
+    expect(question?.choiceMode).toBe('text');
+    await b.castVote(2026, 'comentario-del-ano', 'Los gachas me deben un pity.', { showName: false, displayName: 'Loli Caótico' });
+    expect((await b.myVotes(2026))['comentario-del-ano']).toEqual(['Los gachas me deben un pity.', 'Loli Caótico']);
+    await expect(b.castVote(2026, 'comentario-del-ano', 'otro', { showName: true, displayName: 'Feith' })).rejects.toBeInstanceOf(AlreadyVotedError);
+    expect(await b.listComments(2026, 'comentario-del-ano')).toEqual([]);
+    await b.setCategoryOpen(2026, 'comentario-del-ano', false);
+    expect(await b.listComments(2026, 'comentario-del-ano')).toEqual([{ text: 'Los gachas me deben un pity.', displayName: 'Loli Caótico' }]);
+  });
+
   it('las fechas de premios caen en el día previsto en Bogotá', async () => {
     const posts = await new LocalBackend().listPosts();
     expect(bogotaDay(posts.find(p => p.id === 'premios-2026')!.createdAt)).toBe('2026-11-01');

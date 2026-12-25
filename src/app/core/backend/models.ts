@@ -7,10 +7,16 @@ export interface AwardCategoryResult {
 }
 export interface OpinionBlock { title: string; comments: string[] }
 
+/** Comentario público de una pregunta de texto, ya cerrado. */
+export interface PublicComment { text: string; displayName: string }
+
+/** Cómo firmar un comentario: apodo de la cuenta o mote aleatorio. */
+export interface CommentSignature { showName: boolean; displayName: string }
+
 /** Foto de un nominado. Lista, no mapa: el nombre puede llevar puntos y Firestore no los acepta en claves. */
 export interface NomineeImage { name: string; image: string }
 
-export type ChoiceMode = 'single' | 'multiple';
+export type ChoiceMode = 'single' | 'multiple' | 'text';
 export type UserRole = 'admin' | 'editor' | 'user';
 
 /** Categoría votable de un año (colección `categories`). */
@@ -21,7 +27,7 @@ export interface Category {
   pollId?: string | null;
   /** Fotos opcionales. El voto sigue usando `nominees` (solo el nombre). */
   nomineeImages?: NomineeImage[];
-  /** Selección única (radio) o múltiple (casillas), como en Google Forms. */
+  /** Selección única (radio), múltiple (casillas) o texto libre. */
   choiceMode?: ChoiceMode;
   /** Inicio de la ventana, en ms. Null = sin fecha de inicio. */
   opensAt?: number | null;
@@ -55,6 +61,12 @@ export interface Vote {
   year: number; categoryId: string; uid: string; nominee: string; createdAt: number;
   /** Presente cuando la categoría es de selección múltiple. */
   nominees?: string[];
+  /** Presente cuando la pregunta es de texto libre. */
+  text?: string;
+  /** Nombre público del comentario: apodo o mote. */
+  displayName?: string;
+  /** true si el comentario usa el apodo de la cuenta. */
+  showName?: boolean;
 }
 
 export interface Post {

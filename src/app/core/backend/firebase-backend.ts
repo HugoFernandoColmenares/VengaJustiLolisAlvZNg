@@ -7,7 +7,7 @@ import {
 } from 'firebase/firestore';
 import {
   AlreadyVotedError, MissingNicknameError, PendingAccountError, authorLabel, birthdayProblem, canParticipate,
-  categoryImageProblem, categoryIsOpen, categoryWriteProblem, choiceModeOf, cleanBirthday, contestPostId, firestoreErrorText,
+  categoryImageProblem, categoryIsOpen, categoryWriteProblem, choiceModeOf, cleanBirthday, commentProblem, contestPostId, displayNameProblem, firestoreErrorText,
   hasNickname, nicknameProblem, postProblem, slug, tallyFrom, voteChoices, voteId,
 } from '../../awards/domain';
 import { PostDraft } from '../../editorial/editorial.port';
@@ -15,7 +15,7 @@ import { DEFAULT_FORUM_BOARDS, DEFAULT_SITE } from '../../site/site-defaults';
 import { Backend } from './backend';
 import {
   AccountStatus, AppUser, AwardsArchive, Category, ForumBoard, ForumPost, ForumReport, ForumThread, LoreCast, LoreWorld,
-  NomineeImage, Poll, PollStatus, Post, PublicProfile, SiteConfig, UserAccount, UserRole, VoteResult,
+  CommentSignature, NomineeImage, Poll, PollStatus, Post, PublicComment, PublicProfile, SiteConfig, UserAccount, UserRole, VoteResult,
 } from './models';
 
 type FirebaseConfig = Record<string, string>;
@@ -117,8 +117,8 @@ export class FirebaseBackend implements Backend {
   }
   async saveCategory(c: Omit<Category, 'id'> & { id?: string }) {
     if (!this.user()?.isAdmin) throw new Error('Solo admins.');
-    const nominees = c.nominees.map(name => name.trim()).filter(Boolean);
-    const problem = categoryWriteProblem({ ...c, nominees });
+    const nominees = choiceModeOf(c) === 'text' ? [] : c.nominees.map(name => name.trim()).filter(Boolean);
+    const problem = categoryWriteProblem({ ...c, nominees, choiceMode: choiceModeOf(c) });
     if (problem) throw new Error(problem);
     for (const item of c.nomineeImages ?? []) {
       if (categoryImageProblem(item.image)) throw new Error('La foto de un nominado tiene que ser un enlace https del almacenamiento del grupo.');
@@ -154,28 +154,43 @@ export class FirebaseBackend implements Backend {
     const mine: Record<string, string[]> = {};
     snap.docs.forEach(item => {
       const choice = asChoice(item.data());
-      if (choice) mine[choice.categoryId] = choice.nominees;
+      if (choice) mine[choice.categoryId] = choice.displayName ? [...choice.nominees, choice.displayName] : choice.nominees;
     });
     return mine;
   }
 
-  async castVote(year: number, categoryId: string, nominees: string | string[]) {
+  async castVote(year: number, categoryId: string, nominees: string | string[], signature?: CommentSignature) {
     const current = this.user();
     if (!current) throw new Error('Inicia sesión primero.');
     if (!hasNickname(current)) throw new MissingNicknameError();
     if (!canParticipate(current)) throw new PendingAccountError();
-    const picks = uniqueChoices(nominees);
-    if (!picks.length) throw new Error('Elige al menos una opción.');
     const catSnap = await getDoc(doc(this.db, 'categories', `${year}_${categoryId}`));
     if (!catSnap.exists()) throw new Error('Esa categoría no existe.');
     const cat = asCategory(catSnap.id, catSnap.data());
     if (!categoryIsOpen(cat)) throw new Error('Esta categoría ya cerró.');
+    const tallyId = `${year}_${categoryId}`;
+    const voteRef = doc(this.db, 'votes', voteId(year, categoryId, current.uid));
+    if (choiceModeOf(cat) === 'text') {
+      const text = (Array.isArray(nominees) ? nominees[0] ?? '' : nominees).trim();
+      const problem = commentProblem(text);
+      if (problem) throw new Error(problem);
+      const showName = signature?.showName === true;
+      const displayName = (showName ? current.nickname : signature?.displayName ?? '').trim();
+      const nameProblem = displayNameProblem(displayName);
+      if (nameProblem) throw new Error(nameProblem);
+      await runTransaction(this.db, async tx => {
+        if ((await tx.get(voteRef)).exists()) throw new AlreadyVotedError();
+        tx.set(voteRef, { year, categoryId, uid: current.uid, nominee: '', text, displayName, showName, createdAt: serverTimestamp() });
+        tx.set(doc(this.db, 'tallies', tallyId, 'comments', current.uid), { text, displayName });
+      });
+      return;
+    }
+    const picks = uniqueChoices(nominees);
+    if (!picks.length) throw new Error('Elige al menos una opción.');
     if (choiceModeOf(cat) === 'single' && picks.length !== 1) throw new Error('Esta pregunta admite una sola opción.');
     for (const name of picks) {
       if (!cat.nominees.includes(name)) throw new Error('Ese nominado no está en la categoría.');
     }
-    const tallyId = `${year}_${categoryId}`;
-    const voteRef = doc(this.db, 'votes', voteId(year, categoryId, current.uid));
     await runTransaction(this.db, async tx => {
       if ((await tx.get(voteRef)).exists()) throw new AlreadyVotedError();
       tx.set(voteRef, {
@@ -200,6 +215,21 @@ export class FirebaseBackend implements Backend {
       if (typeof extra === 'number') counts[part.id] = (counts[part.id] ?? 0) + extra;
     });
     return tallyFrom(nominees, counts);
+  }
+  async listComments(year: number, categoryId: string): Promise<PublicComment[]> {
+    const tallyId = `${year}_${categoryId}`;
+    const category = await getDoc(doc(this.db, 'categories', tallyId));
+    if (!category.exists() || categoryIsOpen(asCategory(category.id, category.data()))) return [];
+    const snap = await getDocs(collection(this.db, 'tallies', tallyId, 'comments'));
+    return snap.docs
+      .map(item => ({
+        text: typeof item.data()['text'] === 'string' ? item.data()['text'].trim() : '',
+        displayName: typeof item.data()['displayName'] === 'string' && item.data()['displayName'].trim()
+          ? item.data()['displayName'].trim()
+          : 'Anónimo',
+      }))
+      .filter(item => item.text)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'es') || a.text.localeCompare(b.text, 'es'));
   }
 
   async listPosts() {
@@ -631,7 +661,7 @@ function asCategory(docId: string, data: DocumentData): Category {
     open: data['open'] === true,
     order: typeof data['order'] === 'number' ? data['order'] : 0,
     image: typeof data['image'] === 'string' ? data['image'] : null,
-    choiceMode: data['choiceMode'] === 'multiple' ? 'multiple' : 'single',
+    choiceMode: data['choiceMode'] === 'multiple' || data['choiceMode'] === 'text' ? data['choiceMode'] : 'single',
     opensAt: typeof data['opensAt'] === 'number' ? data['opensAt'] : null,
     closesAt: typeof data['closesAt'] === 'number' ? data['closesAt'] : null,
     archived: data['archived'] === true,
@@ -655,15 +685,17 @@ function asPost(id: string, data: DocumentData): Post {
   };
 }
 
-function asChoice(data: DocumentData): { categoryId: string; nominees: string[] } | null {
+function asChoice(data: DocumentData): { categoryId: string; nominees: string[]; displayName?: string } | null {
   const categoryId = data['categoryId'];
   if (typeof categoryId !== 'string') return null;
   const nominees = voteChoices({
     nominee: typeof data['nominee'] === 'string' ? data['nominee'] : '',
     nominees: stringList(data['nominees']),
+    text: typeof data['text'] === 'string' ? data['text'] : '',
   });
   if (!nominees.length) return null;
-  return { categoryId, nominees };
+  const displayName = typeof data['displayName'] === 'string' ? data['displayName'].trim() : '';
+  return displayName ? { categoryId, nominees, displayName } : { categoryId, nominees };
 }
 
 function asNomineeImages(value: unknown): NomineeImage[] {

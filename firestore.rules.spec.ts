@@ -189,6 +189,25 @@ describe('votos', () => {
     const anon = testEnv.unauthenticatedContext().firestore();
     await assertSucceeds(getDoc(doc(anon, 'categories/2026_miembro-del-ano')));
   });
+
+  it('acepta un comentario de texto y lo oculta hasta cerrar', async () => {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'categories/2026_comentario-del-ano'), {
+        year: 2026, slug: 'comentario-del-ano', title: 'Comentario', description: 'libre',
+        nominees: [], open: true, order: 4, choiceMode: 'text',
+      });
+    });
+    const db = testEnv.authenticatedContext('aprobada', { email: 'aprobada@example.com' }).firestore();
+    await assertSucceeds(castText(db, 'aprobada', 'Los gachas me deben un pity.'));
+    const anon = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anon, 'tallies/2026_comentario-del-ano/comments/aprobada')));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), 'categories/2026_comentario-del-ano'), { open: false });
+    });
+    const published = await getDoc(doc(anon, 'tallies/2026_comentario-del-ano/comments/aprobada'));
+    expect(published.data()?.['text']).toBe('Los gachas me deben un pity.');
+    expect(published.data()?.['displayName']).toBe('Loli Caótico');
+  });
 });
 
 describe('categorías', () => {
@@ -215,6 +234,14 @@ describe('categorías', () => {
     await assertFails(setDoc(doc(admin, 'categories/2026_orden'), { ...valid, slug: 'orden', order: 1.5 }));
     await assertFails(setDoc(doc(admin, 'categories/2026_abierta'), { ...valid, slug: 'abierta', open: 'sí' }));
     await assertFails(setDoc(doc(admin, 'categories/2026_foto'), { ...valid, slug: 'foto', image: 'https://cdn.example/a.webp' }));
+    await assertSucceeds(setDoc(doc(admin, 'categories/2026_comentario'), {
+      year: 2026, slug: 'comentario', title: 'Comentario', description: 'libre',
+      nominees: [], open: true, order: 4, choiceMode: 'text',
+    }));
+    await assertFails(setDoc(doc(admin, 'categories/2026_texto-malo'), {
+      year: 2026, slug: 'texto-malo', title: 'Texto', description: '',
+      nominees: ['Ana'], open: true, order: 5, choiceMode: 'text',
+    }));
     const alice = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
     await assertFails(setDoc(doc(alice, 'categories/2026_ajena'), { ...valid, slug: 'ajena' }));
   });
@@ -380,5 +407,16 @@ function cast(db: Firestore, uid: string, nominee: string) {
   return runTransaction(db, async tx => {
     tx.set(voteRef, { year, categoryId, uid, nominee, createdAt: 1_700_000_000_000 });
     tx.set(countRef, { n: increment(1) }, { merge: true });
+  });
+}
+
+function castText(db: Firestore, uid: string, text: string) {
+  const year = 2026;
+  const categoryId = 'comentario-del-ano';
+  const voteRef = doc(db, 'votes', `${year}_${categoryId}_${uid}`);
+  const commentRef = doc(db, 'tallies', `${year}_${categoryId}`, 'comments', uid);
+  return runTransaction(db, async tx => {
+    tx.set(voteRef, { year, categoryId, uid, nominee: '', text, displayName: 'Loli Caótico', showName: false, createdAt: 1_700_000_000_000 });
+    tx.set(commentRef, { text, displayName: 'Loli Caótico' });
   });
 }

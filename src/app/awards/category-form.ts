@@ -35,19 +35,26 @@ import { AlertService } from '../shared/alert.service';
             <legend>Tipo de respuesta</legend>
             <label class="check"><input type="radio" name="cmode" value="single" [(ngModel)]="cat.choiceMode"> Selección única</label>
             <label class="check"><input type="radio" name="cmode" value="multiple" [(ngModel)]="cat.choiceMode"> Selección múltiple</label>
+            <label class="check"><input type="radio" name="cmode" value="text" [(ngModel)]="cat.choiceMode"> Texto libre</label>
           </fieldset>
-          <div class="field">
-            <label for="cn">Opciones (una por línea)</label>
-            <textarea id="cn" name="cnom" [(ngModel)]="cat.nominees" required [readonly]="viewOnly()"></textarea>
-            @if (problem(); as why) { <span class="hint notice notice--error" role="status">{{ why }}</span> }
-          </div>
+          @if (cat.choiceMode !== 'text') {
+            <div class="field">
+              <label for="cn">Opciones (una por línea)</label>
+              <textarea id="cn" name="cnom" [(ngModel)]="cat.nominees" required [readonly]="viewOnly()"></textarea>
+              @if (problem(); as why) { <span class="hint notice notice--error" role="status">{{ why }}</span> }
+            </div>
+          } @else if (problem(); as why) {
+            <p class="hint notice notice--error" role="status">{{ why }}</p>
+          }
           <div class="field"><label for="cstart">Inicio</label><input id="cstart" type="datetime-local" name="cstart" [(ngModel)]="cat.opensAt" [readonly]="viewOnly()"></div>
           <div class="field"><label for="cend">Fin</label><input id="cend" type="datetime-local" name="cend" [(ngModel)]="cat.closesAt" [readonly]="viewOnly()"></div>
           @if (!viewOnly()) {
             <app-image-field label="Portada de la categoría" folder="categories" [url]="cat.image" (urlChange)="cat.image = $event" (busyChange)="onBusy($event)" />
-            @for (n of nomineeNames(); track n) {
-              <app-image-field [label]="'Foto de ' + n" folder="nominees" [url]="cat.nomineeImages[n] || ''"
-                               (urlChange)="setNomineeImage(n, $event)" (busyChange)="onBusy($event)" />
+            @if (cat.choiceMode !== 'text') {
+              @for (n of nomineeNames(); track n) {
+                <app-image-field [label]="'Foto de ' + n" folder="nominees" [url]="cat.nomineeImages[n] || ''"
+                                 (urlChange)="setNomineeImage(n, $event)" (busyChange)="onBusy($event)" />
+              }
             }
           }
           <div class="field"><label for="co">Orden</label><input id="co" type="number" name="corder" [(ngModel)]="cat.order" required [readonly]="viewOnly()"></div>
@@ -117,7 +124,7 @@ export class CategoryForm {
       id: item.id,
       cells: {
         title: item.title,
-        mode: item.choiceMode === 'multiple' ? 'Múltiple' : 'Única',
+        mode: item.choiceMode === 'multiple' ? 'Múltiple' : item.choiceMode === 'text' ? 'Texto' : 'Única',
         state: item.open ? 'Abierta' : 'Cerrada',
         order: String(item.order),
       },
@@ -130,8 +137,8 @@ export class CategoryForm {
     return this.cat.nominees.split('\n').map(n => n.trim()).filter(Boolean);
   }
   protected problem(): string | null {
-    const names = this.nomineeNames();
-    if (!this.cat.title.trim() && names.length === 0) return null;
+    const names = this.cat.choiceMode === 'text' ? [] : this.nomineeNames();
+    if (!this.cat.title.trim() && names.length === 0 && this.cat.choiceMode !== 'text') return null;
     const order = this.cat.order;
     if (order == null || !Number.isInteger(Number(order))) return 'El orden tiene que ser un número entero.';
     return categoryWriteProblem({
@@ -182,7 +189,7 @@ export class CategoryForm {
       });
       if (!ok) return;
     }
-    const names = this.nomineeNames();
+    const names = this.cat.choiceMode === 'text' ? [] : this.nomineeNames();
     const nomineeImages = names.flatMap(n => {
       const url = httpsImageUrl(this.cat.nomineeImages[n]);
       return url ? [{ name: n, image: url }] : [];
@@ -228,7 +235,7 @@ export class CategoryForm {
       order: item.order,
       image: item.image ?? '',
       open: item.open,
-      choiceMode: item.choiceMode === 'multiple' ? 'multiple' : 'single',
+      choiceMode: item.choiceMode === 'multiple' || item.choiceMode === 'text' ? item.choiceMode : 'single',
       opensAt: toDatetimeLocal(item.opensAt),
       closesAt: toDatetimeLocal(item.closesAt),
       nomineeImages: Object.fromEntries((item.nomineeImages ?? []).map(photo => [photo.name, photo.image])),

@@ -63,7 +63,24 @@ export function formatBirthday(value: string | null | undefined): string {
 }
 
 export function choiceModeOf(category: Pick<Category, 'choiceMode'>): ChoiceMode {
-  return category.choiceMode === 'multiple' ? 'multiple' : 'single';
+  if (category.choiceMode === 'multiple' || category.choiceMode === 'text') return category.choiceMode;
+  return 'single';
+}
+
+export const COMMENT_LIMIT = 500;
+
+export function commentProblem(value: string): string | null {
+  const text = value.trim();
+  if (!text) return 'Escribe un comentario antes de enviarlo.';
+  if (text.length > COMMENT_LIMIT) return `El comentario puede tener hasta ${COMMENT_LIMIT} caracteres.`;
+  return null;
+}
+
+export function displayNameProblem(value: string): string | null {
+  const name = value.trim();
+  if (!name) return 'El comentario necesita un nombre o un mote.';
+  if (name.length > NICKNAME_LIMIT) return `El nombre público puede tener hasta ${NICKNAME_LIMIT} caracteres.`;
+  return null;
 }
 
 /** Abierta, no archivada y dentro de la ventana de fechas si las hay. */
@@ -74,7 +91,8 @@ export function categoryIsOpen(category: Category, now = Date.now()): boolean {
   return true;
 }
 
-export function voteChoices(vote: { nominee: string; nominees?: string[] }): string[] {
+export function voteChoices(vote: { nominee: string; nominees?: string[]; text?: string }): string[] {
+  if (vote.text?.trim()) return [vote.text.trim()];
   if (vote.nominees?.length) return vote.nominees;
   return vote.nominee ? [vote.nominee] : [];
 }
@@ -164,13 +182,17 @@ export function categoryWriteProblem(input: {
   if (!input.title.trim()) return 'La categoría necesita un título.';
   if (typeof input.open !== 'boolean') return 'La votación tiene que estar abierta o cerrada.';
   if (!Number.isInteger(input.order)) return 'El orden tiene que ser un número entero.';
-  if (input.choiceMode != null && input.choiceMode !== 'single' && input.choiceMode !== 'multiple') {
-    return 'El tipo de respuesta tiene que ser selección única o múltiple.';
+  if (input.choiceMode != null && input.choiceMode !== 'single' && input.choiceMode !== 'multiple' && input.choiceMode !== 'text') {
+    return 'El tipo de respuesta tiene que ser selección única, múltiple o texto.';
   }
   if (input.opensAt != null && !Number.isFinite(input.opensAt)) return 'La fecha de inicio no es válida.';
   if (input.closesAt != null && !Number.isFinite(input.closesAt)) return 'La fecha de fin no es válida.';
   if (input.opensAt != null && input.closesAt != null && input.closesAt <= input.opensAt) {
     return 'La fecha de fin tiene que ser posterior a la de inicio.';
+  }
+  if (input.choiceMode === 'text') {
+    if (input.nominees.length) return 'Una pregunta de texto no lleva opciones.';
+    return categoryImageProblem(input.image);
   }
   return nomineeProblem(input.nominees) ?? categoryImageProblem(input.image);
 }

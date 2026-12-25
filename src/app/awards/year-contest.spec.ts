@@ -27,6 +27,7 @@ function awardsFor(category: Category, mine: Record<string, string[]>, tally: Vo
     myVotes: async () => mine,
     castVote: async () => undefined,
     tally: async () => tally,
+    listComments: async () => [],
   };
 }
 
@@ -111,5 +112,18 @@ describe('YearContest', () => {
     const fixture = await render(awardsFor(multi, {}, []), member);
     expect(fixture.nativeElement.querySelector('input[type="checkbox"]')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('varias opciones');
+  });
+
+  it('en texto libre muestra un área de comentario', async () => {
+    const text: Category = {
+      id: 'comentario-del-ano', year: 2026, title: 'Comentario', description: 'Libre',
+      nominees: [], open: true, order: 4, choiceMode: 'text',
+    };
+    const fixture = await render(awardsFor(text, {}, []), member);
+    expect(fixture.nativeElement.querySelector('textarea')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Escribe un comentario');
+    expect(fixture.nativeElement.textContent).toContain('Mostrar mi nombre');
+    expect(fixture.nativeElement.querySelector('app-checker')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[type="radio"]')).toBeNull();
   });
 });

@@ -8,7 +8,9 @@ import { Awards2025Page, awardFragmentHref, scrollToAwardFragment, settleAwardFr
 import { BarChart } from './bar-chart';
 import { AlreadyVotedError, PendingAccountError, canVote, categoryIsOpen, choiceModeOf, errorText, hasNickname } from './domain';
 import { WinnerSlab } from './winner-slab';
-import { Category, Poll, VoteResult } from '../core/backend/models';
+import { Category, Poll, PublicComment, VoteResult } from '../core/backend/models';
+import { randomNickname } from '../core/data/random-nicknames';
+import { Checker } from '../shared/checker';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { SITE } from '../site/site.port';
 import { comicHero } from '../shared/comic-fill';
@@ -16,7 +18,7 @@ import { daysUntil } from '../shared/list-query';
 
 @Component({
   selector: 'app-year-contest',
-  imports: [BarChart, RouterLink, PendingAccount, WinnerSlab, Awards2025Page, DemoSignIn],
+  imports: [BarChart, RouterLink, PendingAccount, WinnerSlab, Awards2025Page, DemoSignIn, Checker],
   template: `
     @if (data.value()?.archive) {
       <app-awards-2025 />
@@ -69,40 +71,74 @@ import { daysUntil } from '../shared/list-query';
               <div class="card__body">
                 @if (cover(c.image); as src) { <img class="cover" [src]="src" [alt]="'Portada de ' + c.title"> }
                 <p>{{ c.description }}</p>
-                <p class="hint">{{ choiceModeOf(c) === 'multiple' ? 'Puedes marcar varias opciones.' : 'Elige una sola opción.' }}</p>
+                <p class="hint">{{ answerHint(c) }}</p>
                 @if (!isOpen(c)) {
-                  <app-winner-slab [label]="tied(d.tallies[c.id]) ? 'Empate' : 'Resultado'" [name]="winner(d.tallies[c.id])" />
-                  <app-bar-chart [results]="d.tallies[c.id] ?? []" [label]="'Resultados de ' + c.title" />
+                  @if (choiceModeOf(c) === 'text') {
+                    <h3 class="section-title">Comentarios</h3>
+                    @for (comment of d.comments[c.id] ?? []; track $index) {
+                      <blockquote class="comment"><strong>{{ comment.displayName }}</strong> {{ comment.text }}</blockquote>
+                    } @empty {
+                      <p class="notice">Todavía no hay comentarios en esta pregunta.</p>
+                    }
+                  } @else {
+                    <app-winner-slab [label]="tied(d.tallies[c.id]) ? 'Empate' : 'Resultado'" [name]="winner(d.tallies[c.id])" />
+                    <app-bar-chart [results]="d.tallies[c.id] ?? []" [label]="'Resultados de ' + c.title" />
+                  }
                 } @else if (d.mine[c.id]; as voted) {
                   <p class="stamp">Votado</p>
-                  <p class="notice notice--ok">Ya votaste por <strong>{{ voted.join(', ') }}</strong>.</p>
+                  @if (choiceModeOf(c) === 'text') {
+                    <p class="notice notice--ok">Ya enviaste tu comentario.</p>
+                    <blockquote class="comment"><strong>{{ voted[1] || 'Anónimo' }}</strong> {{ voted[0] }}</blockquote>
+                  } @else {
+                    <p class="notice notice--ok">Ya votaste por <strong>{{ voted.join(', ') }}</strong>.</p>
+                  }
                 } @else {
                   <fieldset [disabled]="busy() || !allowed()">
-                    <legend class="sr-only">Elige para {{ c.title }}</legend>
-                    @if (!allowed()) { <p class="notice">Inicia sesión para marcar.</p> }
-                    <div class="options">
-                      @for (n of c.nominees; track n) {
-                        <label class="option">
-                          @if (choiceModeOf(c) === 'multiple') {
-                            <input type="checkbox" [name]="c.id" [value]="n" (change)="toggle(c.id, n, $event)" [checked]="pickedMulti(c.id, n)">
-                          } @else {
-                            <input type="radio" [name]="c.id" [value]="n" (change)="pick(c.id, n)" [checked]="picked()[c.id]?.[0] === n">
-                          }
-                          @if (photo(c.nomineeImages, n); as src) { <img [src]="src" alt="" width="48" height="48"> }
-                          <span>{{ n }}</span>
-                        </label>
+                    <legend class="sr-only">{{ choiceModeOf(c) === 'text' ? 'Escribe para ' + c.title : 'Elige para ' + c.title }}</legend>
+                    @if (!allowed()) { <p class="notice">{{ choiceModeOf(c) === 'text' ? 'Inicia sesión para comentar.' : 'Inicia sesión para marcar.' }}</p> }
+                    @if (choiceModeOf(c) === 'text') {
+                      <div class="field">
+                        <label [for]="'t-' + c.id">Tu comentario</label>
+                        <textarea [id]="'t-' + c.id" rows="4" maxlength="500" [value]="picked()[c.id]?.[0] ?? ''"
+                                  (input)="typeComment(c.id, $event)"></textarea>
+                      </div>
+                      <app-checker [checkId]="'show-name-' + c.id" label="Mostrar mi nombre"
+                                   [checked]="showName()[c.id] === true" [disabled]="busy() || !allowed()"
+                                   (checkedChange)="setShowName(c.id, $event)" />
+                      @if (showName()[c.id] === true) {
+                        <p class="hint">El comentario se publicará como <strong>{{ identity.user()?.nickname }}</strong>.</p>
+                      } @else {
+                        <p class="hint">El comentario se publicará como <strong>{{ publicMote(c.id) }}</strong>.</p>
+                        <button class="btn" type="button" (click)="rerollMote(c.id)">Otro mote</button>
                       }
-                    </div>
-                    <p class="hint">Al confirmar, el voto no se puede cambiar.</p>
+                    } @else {
+                      <div class="options">
+                        @for (n of c.nominees; track n) {
+                          <label class="option">
+                            @if (choiceModeOf(c) === 'multiple') {
+                              <input type="checkbox" [name]="c.id" [value]="n" (change)="toggle(c.id, n, $event)" [checked]="pickedMulti(c.id, n)">
+                            } @else {
+                              <input type="radio" [name]="c.id" [value]="n" (change)="pick(c.id, n)" [checked]="picked()[c.id]?.[0] === n">
+                            }
+                            @if (photo(c.nomineeImages, n); as src) { <img [src]="src" alt="" width="48" height="48"> }
+                            <span>{{ n }}</span>
+                          </label>
+                        }
+                      </div>
+                    }
+                    <p class="hint">{{ choiceModeOf(c) === 'text' ? 'Al confirmar, el comentario no se puede cambiar.' : 'Al confirmar, el voto no se puede cambiar.' }}</p>
                     @if (confirming() === c.id) {
-                      <p class="notice">Vas a votar por <strong>{{ (picked()[c.id] ?? []).join(', ') }}</strong>. ¿Confirmas?</p>
+                      <p class="notice">{{ choiceModeOf(c) === 'text' ? 'Vas a enviar este comentario. ¿Confirmas?' : 'Vas a votar por ' }}@if (choiceModeOf(c) !== 'text') { <strong>{{ (picked()[c.id] ?? []).join(', ') }}</strong>. ¿Confirmas? }</p>
+                      @if (choiceModeOf(c) === 'text') {
+                        <blockquote class="comment"><strong>{{ signatureName(c.id) }}</strong> {{ picked()[c.id]?.[0] }}</blockquote>
+                      }
                       <div class="actions">
-                        <button class="btn btn--yellow" type="button" (click)="vote(c.id)">Sí, confirmar voto</button>
+                        <button class="btn btn--yellow" type="button" (click)="vote(c.id)">{{ choiceModeOf(c) === 'text' ? 'Sí, enviar comentario' : 'Sí, confirmar voto' }}</button>
                         <button class="btn" type="button" (click)="confirming.set(null)">Cancelar</button>
                       </div>
                     } @else {
                       <button class="btn btn--yellow" type="button" [disabled]="!(picked()[c.id]?.length) || !allowed()"
-                              (click)="confirming.set(c.id)">Confirmar voto</button>
+                              (click)="confirming.set(c.id)">{{ choiceModeOf(c) === 'text' ? 'Enviar comentario' : 'Confirmar voto' }}</button>
                     }
                   </fieldset>
                 }
@@ -131,6 +167,8 @@ import { daysUntil } from '../shared/list-query';
     .hero { color: #fff; text-shadow: 2px 2px 0 #000; background-size: cover; background-position: center; min-height: 8rem; }
     .stamp { display: inline-block; font-family: var(--f-display); border: var(--bw) solid #000; padding: .2rem 1rem; background: var(--c-yellow); transform: rotate(-4deg); }
     app-winner-slab { display: block; margin-bottom: 1.6rem; }
+    textarea { width: 100%; min-height: 10rem; border: var(--bw) solid #000; padding: 1rem 1.2rem; font: inherit; background: #fff; }
+    .comment { margin: 0 0 1.2rem; padding: 1rem 1.4rem; border: var(--bw) solid #000; background: #fff; box-shadow: var(--sh-sm); }
   `,
 })
 export class YearContest {
@@ -145,6 +183,8 @@ export class YearContest {
   protected readonly allowed = computed(() => canVote(this.identity.user()));
   protected readonly named = computed(() => hasNickname(this.identity.user()));
   protected readonly choiceModeOf = choiceModeOf;
+  protected readonly showName = signal<Record<string, boolean>>({});
+  protected readonly mote = signal<Record<string, string>>({});
 
   protected readonly data = resource({
     params: () => ({
@@ -157,16 +197,19 @@ export class YearContest {
       const archive = await this.site.getAwardsArchive(params.year);
       const categories = (await this.awards.listCategories(params.year)).filter(c => !c.archived);
       if (archive && categories.length === 0) {
-        return { archive: true, poll: null as Poll | null, categories: [], mine: {} as Record<string, string[]>, tallies: {} as Record<string, VoteResult[]> };
+        return { archive: true, poll: null as Poll | null, categories: [], mine: {} as Record<string, string[]>, tallies: {} as Record<string, VoteResult[]>, comments: {} as Record<string, PublicComment[]> };
       }
       const polls = await this.awards.listPolls();
       const poll = polls.find(item => item.year === params.year) ?? await this.awards.getPoll(`premios-${params.year}`);
       const mine = await this.awards.myVotes(params.year);
       const tallies: Record<string, VoteResult[]> = {};
+      const comments: Record<string, PublicComment[]> = {};
       await Promise.all(categories.map(async category => {
-        if (!categoryIsOpen(category)) tallies[category.id] = await this.awards.tally(params.year, category.id);
+        if (categoryIsOpen(category)) return;
+        if (choiceModeOf(category) === 'text') comments[category.id] = await this.awards.listComments(params.year, category.id);
+        else tallies[category.id] = await this.awards.tally(params.year, category.id);
       }));
-      return { archive: false, poll, categories, mine, tallies };
+      return { archive: false, poll, categories, mine, tallies, comments };
     },
   });
 
@@ -181,7 +224,11 @@ export class YearContest {
     let settled = false;
     effect(() => {
       const ready = this.data.value();
-      if (settled || !ready || ready.archive) return;
+      if (!ready || ready.archive) return;
+      for (const category of ready.categories) {
+        if (choiceModeOf(category) === 'text' && categoryIsOpen(category)) this.ensureMote(category.id);
+      }
+      if (settled) return;
       const id = location.hash.replace(/^#/, '');
       if (!id || !ready.categories.some(category => category.id === id)) return;
       settled = true;
@@ -222,7 +269,37 @@ export class YearContest {
   protected login() {
     this.identity.signIn().catch((error: unknown) => this.message.set({ text: errorText(error, 'No se pudo entrar.'), error: true }));
   }
+  protected answerHint(c: Category) {
+    if (choiceModeOf(c) === 'text') return 'Escribe un comentario. No hace falta elegir una opción.';
+    return choiceModeOf(c) === 'multiple' ? 'Puedes marcar varias opciones.' : 'Elige una sola opción.';
+  }
   protected pick(cat: string, n: string) { this.picked.update(p => ({ ...p, [cat]: [n] })); this.confirming.set(null); }
+  protected typeComment(cat: string, event: Event) {
+    const text = (event.target as HTMLTextAreaElement).value;
+    this.picked.update(p => ({ ...p, [cat]: text.trim() ? [text] : [] }));
+    this.ensureMote(cat);
+    this.confirming.set(null);
+  }
+  protected setShowName(cat: string, on: boolean) {
+    this.showName.update(current => ({ ...current, [cat]: on }));
+    if (!on) this.ensureMote(cat);
+    this.confirming.set(null);
+  }
+  protected rerollMote(cat: string) {
+    this.mote.update(current => ({ ...current, [cat]: randomNickname() }));
+    this.confirming.set(null);
+  }
+  protected publicMote(cat: string) {
+    return this.mote()[cat] ?? '';
+  }
+  protected signatureName(cat: string) {
+    if (this.showName()[cat] === true) return this.identity.user()?.nickname ?? '';
+    return this.publicMote(cat);
+  }
+  private ensureMote(cat: string) {
+    if (this.mote()[cat]) return;
+    this.mote.update(current => ({ ...current, [cat]: randomNickname() }));
+  }
   protected pickedMulti(cat: string, n: string) { return this.picked()[cat]?.includes(n) ?? false; }
   protected toggle(cat: string, n: string, event: Event) {
     const on = (event.target as HTMLInputElement).checked;
@@ -239,8 +316,16 @@ export class YearContest {
     this.busy.set(true);
     this.message.set(null);
     try {
-      await this.awards.castVote(this.year(), cat, picks);
-      this.message.set({ text: `Voto registrado por ${picks.join(', ')}.`, error: false });
+      const category = this.data.value()?.categories.find(item => item.id === cat);
+      const textQuestion = choiceModeOf(category ?? { choiceMode: 'single' }) === 'text';
+      await this.awards.castVote(this.year(), cat, picks, textQuestion ? {
+        showName: this.showName()[cat] === true,
+        displayName: this.signatureName(cat),
+      } : undefined);
+      this.message.set({
+        text: textQuestion ? `Comentario registrado como ${this.signatureName(cat)}.` : `Voto registrado por ${picks.join(', ')}.`,
+        error: false,
+      });
       this.confirming.set(null);
     } catch (error: unknown) {
       const text = error instanceof AlreadyVotedError || error instanceof PendingAccountError

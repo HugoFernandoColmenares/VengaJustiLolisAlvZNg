@@ -147,7 +147,20 @@ service cloud.firestore {
     }
     function choiceModeOk() {
       return !('choiceMode' in request.resource.data)
-        || request.resource.data.choiceMode in ['single', 'multiple'];
+        || request.resource.data.choiceMode in ['single', 'multiple', 'text'];
+    }
+    function textQuestion() {
+      return request.resource.data.get('choiceMode', 'single') == 'text';
+    }
+    function categoryNomineesOk() {
+      return request.resource.data.nominees is list
+        && (
+          (textQuestion() && request.resource.data.nominees.size() == 0)
+          || (!textQuestion()
+              && request.resource.data.nominees.size() > 0
+              && request.resource.data.nominees.size() <= 30
+              && nomineesOk(request.resource.data.nominees))
+        );
     }
     function windowOk() {
       return (!('opensAt' in request.resource.data) || request.resource.data.opensAt == null || request.resource.data.opensAt is int)
@@ -159,20 +172,14 @@ service cloud.firestore {
       allow create: if isAdmin()
         && request.resource.data.year is int
         && request.resource.data.title is string
-        && request.resource.data.nominees is list
-        && request.resource.data.nominees.size() > 0
-        && request.resource.data.nominees.size() <= 30
-        && nomineesOk(request.resource.data.nominees)
+        && categoryNomineesOk()
         && request.resource.data.open is bool
         && request.resource.data.order is int
         && categoryImageOk() && choiceModeOk() && windowOk()
         && catId == string(request.resource.data.year) + '_' + request.resource.data.slug;
       allow update: if isAdmin()
         && !changed().hasAny(['year', 'slug'])
-        && request.resource.data.nominees is list
-        && request.resource.data.nominees.size() > 0
-        && request.resource.data.nominees.size() <= 30
-        && nomineesOk(request.resource.data.nominees)
+        && categoryNomineesOk()
         && categoryImageOk() && choiceModeOk() && windowOk();
       allow delete: if isAdmin();
     }
@@ -198,6 +205,21 @@ service cloud.firestore {
               && data.nominees[0] in cat.nominees)
         );
     }
+    function displayNameOk(name) {
+      return name is string && name.size() > 0 && name.size() <= 40 && name.matches('^\\S(.*\\S)?$');
+    }
+    function voteTextOk(cat) {
+      let data = request.resource.data;
+      return cat.get('choiceMode', 'single') == 'text'
+        && data.text is string
+        && data.text.size() > 0
+        && data.text.size() <= 500
+        && data.keys().hasOnly(['year', 'categoryId', 'uid', 'nominee', 'text', 'displayName', 'showName', 'createdAt'])
+        && data.nominee == ''
+        && data.showName is bool
+        && displayNameOk(data.displayName)
+        && (data.showName == false || data.displayName == me().nickname);
+    }
 
     match /votes/{voteId} {
       function ownVote() {
@@ -209,8 +231,14 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && voteId == string(request.resource.data.year) + '_' + request.resource.data.categoryId + '_' + request.auth.uid
         && categoryAcceptsVotes(catOf(request.resource.data.year, request.resource.data.categoryId))
-        && voteChoicesOk(catOf(request.resource.data.year, request.resource.data.categoryId))
-        && request.resource.data.keys().hasOnly(['year', 'categoryId', 'uid', 'nominee', 'nominees', 'createdAt']);
+        && (
+          voteTextOk(catOf(request.resource.data.year, request.resource.data.categoryId))
+          || (
+            catOf(request.resource.data.year, request.resource.data.categoryId).get('choiceMode', 'single') != 'text'
+            && voteChoicesOk(catOf(request.resource.data.year, request.resource.data.categoryId))
+            && request.resource.data.keys().hasOnly(['year', 'categoryId', 'uid', 'nominee', 'nominees', 'createdAt'])
+          )
+        );
       allow update, delete: if false;
     }
 
@@ -240,6 +268,20 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n'])
           && request.resource.data.n == resource.data.n + 1;
         allow delete: if false;
+      }
+
+      match /comments/{uid} {
+        allow get, list: if categoryClosed();
+        allow create: if votingNow()
+          && request.auth.uid == uid
+          && getAfter(myVote()).data.text == request.resource.data.text
+          && getAfter(myVote()).data.displayName == request.resource.data.displayName
+          && request.resource.data.keys().hasOnly(['text', 'displayName'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && displayNameOk(request.resource.data.displayName);
+        allow update, delete: if false;
       }
     }
 

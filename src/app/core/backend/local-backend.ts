@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
 import {
   AlreadyVotedError, MissingNicknameError, PendingAccountError, authorLabel, birthdayProblem, calendarNoonUtc,
-  canParticipate, categoryImageProblem, categoryIsOpen, categoryWriteProblem, choiceModeOf, cleanBirthday, contestPostId,
-  hasNickname, nicknameProblem, postProblem, slug, tallyFrom, voteChoices, voteId,
+  canParticipate, categoryImageProblem, categoryIsOpen, categoryWriteProblem, choiceModeOf, cleanBirthday, commentProblem, contestPostId,
+  displayNameProblem, hasNickname, nicknameProblem, postProblem, slug, tallyFrom, voteChoices, voteId,
 } from '../../awards/domain';
 import { environment } from '../../../environments/environment';
 import { Backend } from './backend';
@@ -11,8 +11,8 @@ import { DemoPersona } from '../../identity/identity.port';
 import { DEMO_CATEGORIES, DEMO_POSTS, DEMO_USERS, DEMO_VOTES } from './demo-public';
 import { DEFAULT_ARCHIVE_2025, DEFAULT_FORUM_BOARDS, DEFAULT_LORE_CAST, DEFAULT_LORE_WORLD, DEFAULT_SITE } from '../../site/site-defaults';
 import {
-  AccountStatus, AppUser, AwardsArchive, Category, ForumBoard, ForumPost, ForumReport, ForumThread, LoreCast, LoreWorld,
-  Poll, Post, PublicProfile, SiteConfig, UserAccount, UserRole, Vote, VoteResult,
+  AccountStatus, AppUser, AwardsArchive, Category, CommentSignature, ForumBoard, ForumPost, ForumReport, ForumThread, LoreCast, LoreWorld,
+  Poll, Post, PublicComment, PublicProfile, SiteConfig, UserAccount, UserRole, Vote, VoteResult,
 } from './models';
 
 const KEY = 'vjl-demo-db-v2';
@@ -82,7 +82,7 @@ export class LocalBackend implements Backend {
       return {
         user: normalizeSession(parsed.user ?? null),
         votes: parsed.votes ?? {},
-        categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : base.categories,
+        categories: mergeSeedCategories(parsed.categories, base.categories),
         posts: [...missingContests, ...posts],
         users: Array.isArray(parsed.users) && parsed.users.length ? parsed.users.map(normalizeAccount) : base.users,
         site: parsed.site ?? base.site,
@@ -166,8 +166,8 @@ export class LocalBackend implements Backend {
   async listCategories(y: number) { return this.db.categories.filter(c => c.year === y).sort((a, b) => a.order - b.order); }
   async saveCategory(c: Omit<Category, 'id'> & { id?: string }) {
     this.requireAdmin();
-    const nominees = c.nominees.map(name => name.trim()).filter(Boolean);
-    const problem = categoryWriteProblem({ ...c, nominees });
+    const nominees = choiceModeOf(c) === 'text' ? [] : c.nominees.map(name => name.trim()).filter(Boolean);
+    const problem = categoryWriteProblem({ ...c, nominees, choiceMode: choiceModeOf(c) });
     if (problem) throw new Error(problem);
     for (const item of c.nomineeImages ?? []) {
       if (categoryImageProblem(item.image)) throw new Error('La foto de un nominado tiene que ser un enlace https del almacenamiento del grupo.');
@@ -204,15 +204,33 @@ export class LocalBackend implements Backend {
     const current = this.user();
     if (!current) return {};
     return Object.fromEntries(
-      Object.values(this.db.votes).filter(v => v.year === y && v.uid === current.uid).map(v => [v.categoryId, voteChoices(v)]),
+      Object.values(this.db.votes).filter(v => v.year === y && v.uid === current.uid).map(v => {
+        const choices = voteChoices(v);
+        return [v.categoryId, v.displayName?.trim() ? [...choices, v.displayName.trim()] : choices];
+      }),
     );
   }
-  async castVote(y: number, categoryId: string, nominees: string | string[]) {
+  async castVote(y: number, categoryId: string, nominees: string | string[], signature?: CommentSignature) {
     const current = this.requireApproved();
     const id = voteId(y, categoryId, current.uid);
     if (this.db.votes[id]) throw new AlreadyVotedError();
     const cat = this.db.categories.find(c => c.id === categoryId && c.year === y);
     if (!cat || !categoryIsOpen(cat)) throw new Error('Esta categoría ya cerró.');
+    if (choiceModeOf(cat) === 'text') {
+      const text = (Array.isArray(nominees) ? nominees[0] ?? '' : nominees).trim();
+      const problem = commentProblem(text);
+      if (problem) throw new Error(problem);
+      const showName = signature?.showName === true;
+      const displayName = (showName ? current.nickname : signature?.displayName ?? '').trim();
+      const nameProblem = displayNameProblem(displayName);
+      if (nameProblem) throw new Error(nameProblem);
+      this.db.votes = {
+        ...this.db.votes,
+        [id]: { year: y, categoryId, uid: current.uid, nominee: '', text, displayName, showName, createdAt: Date.now() },
+      };
+      this.save();
+      return;
+    }
     const picks = uniqueChoices(nominees);
     if (!picks.length) throw new Error('Elige al menos una opción.');
     if (choiceModeOf(cat) === 'single' && picks.length !== 1) throw new Error('Esta pregunta admite una sola opción.');
@@ -234,6 +252,14 @@ export class LocalBackend implements Backend {
       }
     }
     return tallyFrom(cat?.nominees ?? [], counts);
+  }
+  async listComments(y: number, categoryId: string): Promise<PublicComment[]> {
+    const cat = this.db.categories.find(c => c.id === categoryId && c.year === y);
+    if (!cat || categoryIsOpen(cat) || choiceModeOf(cat) !== 'text') return [];
+    return Object.values(this.db.votes)
+      .filter(vote => vote.year === y && vote.categoryId === categoryId && vote.text?.trim())
+      .map(vote => ({ text: vote.text!.trim(), displayName: vote.displayName?.trim() || 'Anónimo' }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'es') || a.text.localeCompare(b.text, 'es'));
   }
 
   async listPosts() { return [...this.db.posts].sort((a, b) => b.createdAt - a.createdAt); }
@@ -545,6 +571,16 @@ const DEMO_PERSONAS: Record<DemoPersona, { uid: string; displayName: string; ema
   rejected: { uid: 'user-yohane', displayName: 'Yohane', email: 'yohane@example.com', status: 'rejected' },
   member: { uid: 'user-ralex', displayName: 'Ralex', email: 'ralex@example.com', status: 'approved' },
 };
+
+function mergeSeedCategories(stored: Category[] | undefined, seeded: Category[]): Category[] {
+  if (!Array.isArray(stored) || stored.length === 0) return seeded;
+  const refreshed = stored.map(item => {
+    const seed = seeded.find(candidate => candidate.id === item.id && candidate.year === item.year);
+    return seed?.choiceMode === 'text' ? { ...item, title: seed.title, description: seed.description, choiceMode: 'text' as const, nominees: [] } : item;
+  });
+  const missing = seeded.filter(seed => !refreshed.some(item => item.id === seed.id && item.year === seed.year));
+  return [...refreshed, ...missing];
+}
 
 function uniqueChoices(nominees: string | string[]): string[] {
   const list = (Array.isArray(nominees) ? nominees : [nominees]).map(n => n.trim()).filter(Boolean);

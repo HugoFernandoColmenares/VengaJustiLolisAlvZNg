@@ -16,6 +16,7 @@ export const DEMO_CATEGORIES: Category[] = [
   { id: 'miembro-del-ano', year: 2026, title: 'Miembro del Año', description: 'El alma (o el caos) del chat.', nominees: ['Feith Noir', 'Kevin', 'Ralex', 'Migueru-san', 'Yohane'], open: true, order: 1, choiceMode: 'single' },
   { id: 'momento-destacado', year: 2026, title: 'Momento Destacado', description: 'Lo que nadie vio venir.', nominees: ['Propuesta 1', 'Propuesta 2', 'Propuesta 3'], open: true, order: 2, choiceMode: 'single' },
   { id: 'admin-del-ano', year: 2026, title: 'Admin del Año', description: 'Quien manejó el caos con maestría. Esta categoría ya cerró: se ven los resultados.', nominees: ['Feith Noir', 'Ralex', 'Rue'], open: false, order: 3, choiceMode: 'single' },
+  { id: 'comentario-del-ano', year: 2026, title: 'Por último, ¿Quieres dejar un comentario acerca del año, el grupo, la vida o los gachas?', description: 'Escribe lo que quieras. Puedes firmar con tu nombre o con un mote aleatorio. El comentario es definitivo.', nominees: [], open: true, order: 4, choiceMode: 'text' },
 ];
 
 export const DEMO_VOTES: Record<string, Vote> = {

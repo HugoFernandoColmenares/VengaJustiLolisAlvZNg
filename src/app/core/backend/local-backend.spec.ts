@@ -75,6 +75,27 @@ describe('LocalBackend', () => {
     expect((await b.myVotes(2026))[cat.id]).toEqual([cat.nominees[0]]);
   });
 
+  it('no deja votar si la encuesta ya cerró por fecha', async () => {
+    const b = new LocalBackend();
+    await b.signIn();
+    const poll = (await b.listPolls()).find(item => item.year === 2026);
+    expect(poll).toBeTruthy();
+    await b.savePoll({ ...poll!, closesAt: 1 });
+    await b.signInDemo!('member');
+    await expect(b.castVote(2026, 'miembro-del-ano', 'Feith Noir')).rejects.toThrow(/encuesta/i);
+  });
+
+  it('publica un post de resultados sin pisar la encuesta del año', async () => {
+    const b = new LocalBackend();
+    await b.signIn();
+    const id = await b.createPost({
+      title: 'Cierre 2025', body: 'Los gráficos.', tags: ['premios'], contestYear: 2025, template: 'awards-results',
+    });
+    expect(id).not.toBe('premios-2025');
+    expect((await b.getPost(id))?.template).toBe('awards-results');
+    expect((await b.getPost('premios-2025'))?.template).toBe('awards-results');
+  });
+
   it('el admin se trata como aprobado y el post de premios conserva el id del año', async () => {
     const b = new LocalBackend();
     await b.signIn();

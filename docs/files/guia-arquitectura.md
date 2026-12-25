@@ -76,10 +76,10 @@ Los componentes solo inyectan `BACKEND`; nunca importan Firebase.
 |---|---|---|---|
 | `admins` | `{uid}` | (vacío o `{ name }`) | Solo consola de Firebase |
 | `users` | `{uid}` | `email, displayName, nickname, birthday, photoURL, status: pending\|approved\|rejected, role: user\|editor\|admin, createdAt, approvedAt, approvedBy` | El usuario crea el suyo en `pending`; solo un admin cambia `status`, `role`, `approvedAt` y `approvedBy` |
-| `categories` | `{year}_{slug}` | `year:int, slug, title, description, nominees:string[], open:bool, order:int`, opcionales `choiceMode` (`single`, `multiple` o `text`), `opensAt`, `closesAt`, `archived`, `image` y `nomineeImages` | Admins |
+| `categories` | `{year}_{slug}` | `year:int, slug, title, description, nominees:string[], open:bool, order:int`, opcionales `choiceMode` (`single`, `multiple` o `text`), `archived`, `image` y `nomineeImages`. Las fechas viven en la encuesta | Admins |
 | `votes` | `{year}_{categoryId}_{uid}` | `year, categoryId, uid, nominee` o `nominees[]`, o `text` + `displayName` + `showName` si la pregunta es libre, `createdAt` | Usuario aprobado (o admin), una vez. Índice compuesto `uid ASC, year ASC` |
 | `tallies` | `{year}_{categoryId}` | `year, categoryId, counts: { [nominado]: int }` | En la misma transacción del voto (+1), solo si la cuenta puede votar |
-| `posts` | auto, o `premios-{año}` | `title, body, tags[], authorUid, authorName, createdAt:number`, opcionales `image` (URL) y `contestYear:int` | Admins y editores |
+| `posts` | auto, o `premios-{año}` | `title, body, tags[], authorUid, authorName, createdAt:number`, opcionales `image` (URL), `contestYear:int` y `template` (`awards-results`) | Admins y editores |
 | `site_config`, `lore`, `awards_archive` | fijos o año | Textos, elenco y archivo histórico | Admin (lore: también editor) |
 | `polls` | `premios-{año}` o propio | Título, descripción, fechas, estado y `questionIds` | Admins. Lectura pública |
 | `forum_*`, `public_profiles` | varios | Tableros, temas, mensajes, perfiles públicos (`groupId` opcional) y reportes | Cuentas aprobadas; moderación del equipo |

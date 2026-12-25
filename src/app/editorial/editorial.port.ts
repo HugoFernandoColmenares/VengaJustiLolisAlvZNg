@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { Post } from '../core/backend/models';
+import { Post, PostTemplate } from '../core/backend/models';
 
 /** Lo que el admin escribe en un post. El id no cambia al editar. */
 export interface PostDraft {
@@ -8,6 +8,7 @@ export interface PostDraft {
   tags: string[];
   image?: string | null;
   contestYear?: number | null;
+  template?: PostTemplate | null;
 }
 
 /** Posts. Premios y cuentas se leen por los otros puertos. */

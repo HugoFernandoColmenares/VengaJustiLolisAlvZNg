@@ -215,7 +215,7 @@ export class LocalBackend implements Backend {
     const id = voteId(y, categoryId, current.uid);
     if (this.db.votes[id]) throw new AlreadyVotedError();
     const cat = this.db.categories.find(c => c.id === categoryId && c.year === y);
-    if (!cat || !categoryIsOpen(cat)) throw new Error('Esta categoría ya cerró.');
+    if (!cat || !categoryIsOpen(cat, this.pollFor(cat))) throw new Error('Esta encuesta ya cerró.');
     if (choiceModeOf(cat) === 'text') {
       const text = (Array.isArray(nominees) ? nominees[0] ?? '' : nominees).trim();
       const problem = commentProblem(text);
@@ -255,7 +255,7 @@ export class LocalBackend implements Backend {
   }
   async listComments(y: number, categoryId: string): Promise<PublicComment[]> {
     const cat = this.db.categories.find(c => c.id === categoryId && c.year === y);
-    if (!cat || categoryIsOpen(cat) || choiceModeOf(cat) !== 'text') return [];
+    if (!cat || categoryIsOpen(cat, this.pollFor(cat)) || choiceModeOf(cat) !== 'text') return [];
     return Object.values(this.db.votes)
       .filter(vote => vote.year === y && vote.categoryId === categoryId && vote.text?.trim())
       .map(vote => ({ text: vote.text!.trim(), displayName: vote.displayName?.trim() || 'Anónimo' }))
@@ -268,13 +268,13 @@ export class LocalBackend implements Backend {
     const current = this.requireStaff();
     const problem = postProblem(p);
     if (problem) throw new Error(problem);
-    const { image, contestYear, ...rest } = p;
-    if (contestYear != null) {
+    const { image, contestYear, template, ...rest } = p;
+    if (contestYear != null && template !== 'awards-results') {
       if (!Number.isInteger(contestYear) || contestYear < 2000 || contestYear > 2100) throw new Error('Año de premios inválido.');
       const id = contestPostId(contestYear);
       const prev = this.db.posts.find(x => x.id === id);
       const next: Post = {
-        ...rest, id, contestYear,
+        ...rest, id, contestYear, template: template ?? null,
         authorUid: prev?.authorUid ?? current.uid,
         authorName: prev?.authorName ?? authorLabel(current),
         createdAt: prev?.createdAt ?? Date.now(),
@@ -285,7 +285,10 @@ export class LocalBackend implements Backend {
       return id;
     }
     const id = `${slug(p.title)}-${Date.now().toString(36)}`;
-    this.db.posts = [...this.db.posts, { ...rest, ...(image ? { image } : {}), id, authorUid: current.uid, authorName: authorLabel(current), createdAt: Date.now() }];
+    this.db.posts = [...this.db.posts, {
+      ...rest, ...(image ? { image } : {}), id, authorUid: current.uid, authorName: authorLabel(current), createdAt: Date.now(),
+      contestYear: contestYear ?? null, template: template ?? null,
+    }];
     this.save();
     return id;
   }
@@ -295,8 +298,8 @@ export class LocalBackend implements Backend {
     if (problem) throw new Error(problem);
     const prev = this.db.posts.find(x => x.id === id);
     if (!prev) throw new Error('Ese post no existe.');
-    const { image, contestYear, ...rest } = p;
-    const next: Post = { ...prev, ...rest, contestYear: contestYear ?? null };
+    const { image, contestYear, template, ...rest } = p;
+    const next: Post = { ...prev, ...rest, contestYear: contestYear ?? null, template: template ?? null };
     if (image) next.image = image;
     else delete next.image;
     this.db.posts = this.db.posts.map(x => x.id === id ? next : x);
@@ -558,6 +561,12 @@ export class LocalBackend implements Backend {
         postCount: 0, lastPostAt: null,
       },
     };
+  }
+  private pollFor(category: Category): Poll | null {
+    const match = category.pollId
+      ? this.db.polls.find(poll => poll.id === category.pollId)
+      : this.db.polls.find(poll => poll.year === category.year);
+    return match ?? null;
   }
   private bumpProfile(uid: string, now: number) {
     const current = this.db.profiles[uid];

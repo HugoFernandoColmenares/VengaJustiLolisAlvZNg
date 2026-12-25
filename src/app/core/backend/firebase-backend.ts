@@ -132,8 +132,6 @@ export class FirebaseBackend implements Backend {
       nominees,
       slug: id,
       choiceMode: choiceModeOf(c),
-      opensAt: c.opensAt ?? null,
-      closesAt: c.closesAt ?? null,
     });
   }
   async setCategoryOpen(year: number, id: string, open: boolean) {
@@ -167,7 +165,7 @@ export class FirebaseBackend implements Backend {
     const catSnap = await getDoc(doc(this.db, 'categories', `${year}_${categoryId}`));
     if (!catSnap.exists()) throw new Error('Esa categoría no existe.');
     const cat = asCategory(catSnap.id, catSnap.data());
-    if (!categoryIsOpen(cat)) throw new Error('Esta categoría ya cerró.');
+    if (!categoryIsOpen(cat, await this.pollFor(cat))) throw new Error('Esta encuesta ya cerró.');
     const tallyId = `${year}_${categoryId}`;
     const voteRef = doc(this.db, 'votes', voteId(year, categoryId, current.uid));
     if (choiceModeOf(cat) === 'text') {
@@ -219,7 +217,9 @@ export class FirebaseBackend implements Backend {
   async listComments(year: number, categoryId: string): Promise<PublicComment[]> {
     const tallyId = `${year}_${categoryId}`;
     const category = await getDoc(doc(this.db, 'categories', tallyId));
-    if (!category.exists() || categoryIsOpen(asCategory(category.id, category.data()))) return [];
+    if (!category.exists()) return [];
+    const categoryData = asCategory(category.id, category.data());
+    if (categoryIsOpen(categoryData, await this.pollFor(categoryData))) return [];
     const snap = await getDocs(collection(this.db, 'tallies', tallyId, 'comments'));
     return snap.docs
       .map(item => ({
@@ -245,8 +245,8 @@ export class FirebaseBackend implements Backend {
     if (!current?.isStaff) throw new Error('Solo el equipo editorial.');
     const problem = postProblem(p);
     if (problem) throw new Error(problem);
-    const { image, contestYear, ...rest } = p;
-    if (contestYear != null) {
+    const { image, contestYear, template, ...rest } = p;
+    if (contestYear != null && template !== 'awards-results') {
       if (!Number.isInteger(contestYear) || contestYear < 2000 || contestYear > 2100) throw new Error('Año de premios inválido.');
       const id = contestPostId(contestYear);
       const ref = doc(this.db, 'posts', id);
@@ -256,6 +256,7 @@ export class FirebaseBackend implements Backend {
       await setDoc(ref, {
         ...rest,
         contestYear,
+        template: template ?? null,
         authorUid: typeof prevData?.['authorUid'] === 'string' ? prevData['authorUid'] : current.uid,
         authorName: typeof prevData?.['authorName'] === 'string' ? prevData['authorName'] : authorLabel(current),
         createdAt: typeof prevData?.['createdAt'] === 'number' ? prevData['createdAt'] : Date.now(),
@@ -265,6 +266,7 @@ export class FirebaseBackend implements Backend {
     }
     const created = await addDoc(collection(this.db, 'posts'), {
       ...rest, authorUid: current.uid, authorName: authorLabel(current), createdAt: Date.now(),
+      contestYear: contestYear ?? null, template: template ?? null,
       ...(image ? { image } : {}),
     });
     return created.id;
@@ -275,10 +277,11 @@ export class FirebaseBackend implements Backend {
     if (problem) throw new Error(problem);
     const ref = doc(this.db, 'posts', id);
     if (!(await getDoc(ref)).exists()) throw new Error('Ese post no existe.');
-    const { image, contestYear, ...rest } = p;
+    const { image, contestYear, template, ...rest } = p;
     await updateDoc(ref, {
       ...rest,
       contestYear: contestYear ?? null,
+      template: template ?? null,
       ...(image ? { image } : { image: deleteField() }),
     });
   }
@@ -527,6 +530,12 @@ export class FirebaseBackend implements Backend {
     await updateDoc(doc(this.db, 'forum_reports', id), { status: 'done' });
   }
 
+  private async pollFor(category: Category): Promise<Poll | null> {
+    const id = category.pollId || `premios-${category.year}`;
+    const snap = await getDoc(doc(this.db, 'polls', id));
+    return snap.exists() ? asPoll(snap.id, snap.data()) : null;
+  }
+
   private async refreshSession(account: User) {
     const admin = await getDoc(doc(this.db, 'admins', account.uid)).catch(() => null);
     const root = !!admin?.exists();
@@ -662,8 +671,6 @@ function asCategory(docId: string, data: DocumentData): Category {
     order: typeof data['order'] === 'number' ? data['order'] : 0,
     image: typeof data['image'] === 'string' ? data['image'] : null,
     choiceMode: data['choiceMode'] === 'multiple' || data['choiceMode'] === 'text' ? data['choiceMode'] : 'single',
-    opensAt: typeof data['opensAt'] === 'number' ? data['opensAt'] : null,
-    closesAt: typeof data['closesAt'] === 'number' ? data['closesAt'] : null,
     archived: data['archived'] === true,
     pollId: typeof data['pollId'] === 'string' ? data['pollId'] : null,
     ...(nomineeImages.length ? { nomineeImages } : {}),
@@ -682,6 +689,7 @@ function asPost(id: string, data: DocumentData): Post {
     tags,
     image: typeof data['image'] === 'string' ? data['image'] : null,
     contestYear: typeof data['contestYear'] === 'number' ? data['contestYear'] : null,
+    template: data['template'] === 'awards-results' ? 'awards-results' : null,
   };
 }
 

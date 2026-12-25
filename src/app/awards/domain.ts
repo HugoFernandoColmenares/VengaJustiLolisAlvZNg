@@ -1,4 +1,4 @@
-import { AppUser, Category, ChoiceMode, Post, VoteResult } from '../core/backend/models';
+import { AppUser, Category, ChoiceMode, Poll, Post, PostTemplate, VoteResult } from '../core/backend/models';
 
 /** Mediodía UTC: el día del calendario se conserva en America/Bogota (UTC−5). */
 export function calendarNoonUtc(year: number, monthIndex: number, day: number): number {
@@ -83,12 +83,29 @@ export function displayNameProblem(value: string): string | null {
   return null;
 }
 
-/** Abierta, no archivada y dentro de la ventana de fechas si las hay. */
-export function categoryIsOpen(category: Category, now = Date.now()): boolean {
-  if (!category.open || category.archived) return false;
-  if (category.opensAt != null && now < category.opensAt) return false;
-  if (category.closesAt != null && now >= category.closesAt) return false;
+/** La encuesta está abierta y dentro de su ventana. Sin encuesta, no bloquea. */
+export function pollWindowOpen(poll: Pick<Poll, 'status' | 'opensAt' | 'closesAt'> | null | undefined, now = Date.now()): boolean {
+  if (!poll) return true;
+  if (poll.status !== 'open') return false;
+  if (poll.opensAt != null && now < poll.opensAt) return false;
+  if (poll.closesAt != null && now >= poll.closesAt) return false;
   return true;
+}
+
+/** Pregunta abierta, no archivada, y encuesta dentro de fechas. */
+export function categoryIsOpen(category: Category, poll?: Pick<Poll, 'status' | 'opensAt' | 'closesAt'> | null, now = Date.now()): boolean {
+  if (!category.open || category.archived) return false;
+  return pollWindowOpen(poll, now);
+}
+
+export function postTemplateOf(value: unknown): PostTemplate | null {
+  return value === 'awards-results' ? 'awards-results' : null;
+}
+
+export function contestYearProblem(year: number | null | undefined): string | null {
+  if (year == null) return null;
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return 'Año de premios inválido.';
+  return null;
 }
 
 export function voteChoices(vote: { nominee: string; nominees?: string[]; text?: string }): string[] {
@@ -147,6 +164,7 @@ export function fallbackContestPost(id: string, year: number): Post {
     createdAt: calendarNoonUtc(year, 0, 1),
     tags: ['premios'],
     contestYear: year,
+    template: historical ? 'awards-results' : null,
   };
 }
 
@@ -176,19 +194,12 @@ export function categoryWriteProblem(input: {
   order: number;
   image?: string | null;
   choiceMode?: ChoiceMode;
-  opensAt?: number | null;
-  closesAt?: number | null;
 }): string | null {
   if (!input.title.trim()) return 'La categoría necesita un título.';
   if (typeof input.open !== 'boolean') return 'La votación tiene que estar abierta o cerrada.';
   if (!Number.isInteger(input.order)) return 'El orden tiene que ser un número entero.';
   if (input.choiceMode != null && input.choiceMode !== 'single' && input.choiceMode !== 'multiple' && input.choiceMode !== 'text') {
     return 'El tipo de respuesta tiene que ser selección única, múltiple o texto.';
-  }
-  if (input.opensAt != null && !Number.isFinite(input.opensAt)) return 'La fecha de inicio no es válida.';
-  if (input.closesAt != null && !Number.isFinite(input.closesAt)) return 'La fecha de fin no es válida.';
-  if (input.opensAt != null && input.closesAt != null && input.closesAt <= input.opensAt) {
-    return 'La fecha de fin tiene que ser posterior a la de inicio.';
   }
   if (input.choiceMode === 'text') {
     if (input.nominees.length) return 'Una pregunta de texto no lleva opciones.';
@@ -208,13 +219,16 @@ export function firestoreErrorText(error: unknown, fallback: string): string {
   return errorText(error, fallback);
 }
 
-export function postProblem(input: { title: string; body: string }): string | null {
+export function postProblem(input: { title: string; body: string; template?: PostTemplate | null; contestYear?: number | null }): string | null {
   const title = input.title.trim();
   if (!title) return 'El post necesita un título.';
   if (title.length > POST_TITLE_LIMIT) return `El título puede tener hasta ${POST_TITLE_LIMIT} caracteres.`;
   if (!input.body.trim()) return 'El post necesita contenido.';
   if (input.body.length > POST_BODY_LIMIT) return 'El contenido puede tener hasta 20 000 caracteres.';
-  return null;
+  if (input.template != null && input.template !== 'awards-results') return 'Esa plantilla no existe.';
+  if (input.template === 'awards-results' && contestYearProblem(input.contestYear ?? null)) return contestYearProblem(input.contestYear ?? null);
+  if (input.template === 'awards-results' && input.contestYear == null) return 'La plantilla de resultados necesita el año del archivo.';
+  return contestYearProblem(input.contestYear ?? null);
 }
 
 /** Todos los nominados entran, también con cero votos. Los nombres que solo están en el conteo se suman al final. */

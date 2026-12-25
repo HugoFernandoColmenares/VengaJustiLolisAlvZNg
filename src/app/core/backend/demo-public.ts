@@ -33,7 +33,7 @@ export const DEMO_POSTS: Post[] = [
   },
   {
     id: 'premios-2025', title: 'Premios VengaJusti 2025', authorUid: 'demo-user', authorName: 'Sistema',
-    createdAt: noon(2025, 11, 20), tags: ['premios', 'resultados'], contestYear: 2025,
+    createdAt: noon(2025, 11, 20), tags: ['premios', 'resultados'], contestYear: 2025, template: 'awards-results',
     body: 'Resultados oficiales de 2025, con gráficos y la voz del pueblo. La votación de ese año ya cerró.',
   },
   {

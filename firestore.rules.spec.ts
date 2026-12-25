@@ -39,6 +39,10 @@ beforeEach(async () => {
       open: true,
       order: 1,
     });
+    await setDoc(doc(db, 'polls/premios-2026'), {
+      title: 'Premios 2026', description: 'demo', year: 2026,
+      opensAt: null, closesAt: null, status: 'open', questionIds: ['miembro-del-ano'],
+    });
     await setDoc(doc(db, 'users/aprobada'), profile('aprobada@example.com', 'Aprobada', 'approved'));
     await setDoc(doc(db, 'users/pendiente'), profile('pendiente@example.com', 'Pendiente', 'pending'));
   });
@@ -180,6 +184,14 @@ describe('votos', () => {
     await testEnv.withSecurityRulesDisabled(async ctx => {
       await updateDoc(doc(ctx.firestore(), `categories/${CATEGORY}`), { open: false });
     });
+    await assertFails(cast(db, 'aprobada', 'Ana'));
+  });
+
+  it('rechaza el voto si la encuesta ya pasó su fecha de cierre', async () => {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), 'polls/premios-2026'), { closesAt: 1 });
+    });
+    const db = testEnv.authenticatedContext('aprobada', { email: 'aprobada@example.com' }).firestore();
     await assertFails(cast(db, 'aprobada', 'Ana'));
   });
 

@@ -8,7 +8,7 @@ import { FilterBar } from '../shared/filter-bar';
 import { matchesQuery, paginate } from '../shared/list-query';
 import { Pagination } from '../shared/pagination';
 import { AWARDS } from './awards.port';
-import { categoryWriteProblem, errorText, fromDatetimeLocal, toDatetimeLocal } from './domain';
+import { categoryWriteProblem, errorText } from './domain';
 import { AlertService } from '../shared/alert.service';
 
 @Component({
@@ -46,8 +46,6 @@ import { AlertService } from '../shared/alert.service';
           } @else if (problem(); as why) {
             <p class="hint notice notice--error" role="status">{{ why }}</p>
           }
-          <div class="field"><label for="cstart">Inicio</label><input id="cstart" type="datetime-local" name="cstart" [(ngModel)]="cat.opensAt" [readonly]="viewOnly()"></div>
-          <div class="field"><label for="cend">Fin</label><input id="cend" type="datetime-local" name="cend" [(ngModel)]="cat.closesAt" [readonly]="viewOnly()"></div>
           @if (!viewOnly()) {
             <app-image-field label="Portada de la categoría" folder="categories" [url]="cat.image" (urlChange)="cat.image = $event" (busyChange)="onBusy($event)" />
             @if (cat.choiceMode !== 'text') {
@@ -148,8 +146,6 @@ export class CategoryForm {
       order: Number(order),
       image: this.cat.image || null,
       choiceMode: this.cat.choiceMode,
-      opensAt: fromDatetimeLocal(this.cat.opensAt),
-      closesAt: fromDatetimeLocal(this.cat.closesAt),
     });
   }
   protected setNomineeImage(name: string, url: string) {
@@ -205,8 +201,6 @@ export class CategoryForm {
         order: Number(this.cat.order) || 0,
         nominees: names,
         choiceMode: this.cat.choiceMode,
-        opensAt: fromDatetimeLocal(this.cat.opensAt),
-        closesAt: fromDatetimeLocal(this.cat.closesAt),
         pollId: this.pollId(),
         ...(image ? { image } : {}),
         ...(nomineeImages.length ? { nomineeImages } : {}),
@@ -236,8 +230,6 @@ export class CategoryForm {
       image: item.image ?? '',
       open: item.open,
       choiceMode: item.choiceMode === 'multiple' || item.choiceMode === 'text' ? item.choiceMode : 'single',
-      opensAt: toDatetimeLocal(item.opensAt),
-      closesAt: toDatetimeLocal(item.closesAt),
       nomineeImages: Object.fromEntries((item.nomineeImages ?? []).map(photo => [photo.name, photo.image])),
     };
   }
@@ -287,6 +279,6 @@ export class CategoryForm {
 function blankCategory() {
   return {
     title: '', description: '', nominees: '', order: 10, image: '', open: true,
-    choiceMode: 'single' as ChoiceMode, opensAt: '', closesAt: '', nomineeImages: {} as Record<string, string>,
+    choiceMode: 'single' as ChoiceMode, nomineeImages: {} as Record<string, string>,
   };
 }

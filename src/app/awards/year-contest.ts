@@ -21,7 +21,7 @@ import { daysUntil } from '../shared/list-query';
   imports: [BarChart, RouterLink, PendingAccount, WinnerSlab, Awards2025Page, DemoSignIn, Checker],
   template: `
     @if (data.value()?.archive) {
-      <app-awards-2025 />
+      <app-awards-2025 [year]="year()" />
     } @else {
       <div class="stack">
         @if (data.value()?.poll; as poll) {
@@ -205,7 +205,7 @@ export class YearContest {
       const tallies: Record<string, VoteResult[]> = {};
       const comments: Record<string, PublicComment[]> = {};
       await Promise.all(categories.map(async category => {
-        if (categoryIsOpen(category)) return;
+        if (categoryIsOpen(category, poll)) return;
         if (choiceModeOf(category) === 'text') comments[category.id] = await this.awards.listComments(params.year, category.id);
         else tallies[category.id] = await this.awards.tally(params.year, category.id);
       }));
@@ -213,11 +213,11 @@ export class YearContest {
     },
   });
 
-  protected readonly openCount = computed(() => this.data.value()?.categories.filter(c => categoryIsOpen(c)).length ?? 0);
+  protected readonly openCount = computed(() => this.data.value()?.categories.filter(c => categoryIsOpen(c, this.data.value()?.poll)).length ?? 0);
   protected readonly votedCount = computed(() => {
     const d = this.data.value();
     if (!d) return 0;
-    return d.categories.filter(c => categoryIsOpen(c) && d.mine[c.id]?.length).length;
+    return d.categories.filter(c => categoryIsOpen(c, d.poll) && d.mine[c.id]?.length).length;
   });
 
   constructor() {
@@ -226,7 +226,7 @@ export class YearContest {
       const ready = this.data.value();
       if (!ready || ready.archive) return;
       for (const category of ready.categories) {
-        if (choiceModeOf(category) === 'text' && categoryIsOpen(category)) this.ensureMote(category.id);
+        if (choiceModeOf(category) === 'text' && categoryIsOpen(category, ready.poll)) this.ensureMote(category.id);
       }
       if (settled) return;
       const id = location.hash.replace(/^#/, '');
@@ -244,7 +244,7 @@ export class YearContest {
     scrollToAwardFragment(id);
     history.replaceState(null, '', `${location.pathname}#${id}`);
   }
-  protected isOpen(c: Category) { return categoryIsOpen(c); }
+  protected isOpen(c: Category) { return categoryIsOpen(c, this.data.value()?.poll); }
   protected cover(url: string | null | undefined) { return httpsImageUrl(url); }
   protected hero(c: Category, i: number) { return comicHero(httpsImageUrl(c.image), i); }
   protected photo(images: { name: string; image: string }[] | undefined, name: string) {

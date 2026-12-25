@@ -1,4 +1,4 @@
-import { afterNextRender, Component, inject, resource } from '@angular/core';
+import { afterNextRender, Component, inject, input, resource } from '@angular/core';
 import { InkStamp } from '../shared/ink-stamp';
 import { comicFill, comicHero } from '../shared/comic-fill';
 import { BarChart } from './bar-chart';
@@ -36,15 +36,15 @@ export function settleAwardFragment(id = location.hash.replace(/^#/, '')): void 
   template: `
     <div class="stack">
       @if (data.isLoading()) {
-        <app-fallback-panel kind="loading" title="Cargando premios 2025" message="Estoy leyendo el archivo del año." />
+        <app-fallback-panel kind="loading" [title]="'Cargando premios ' + year()" message="Estoy leyendo el archivo del año." />
       }
       @if (data.error()) {
-        <app-fallback-panel kind="error" title="No se pudieron cargar los premios 2025" message="Revisa la conexión e inténtalo otra vez." />
+        <app-fallback-panel kind="error" [title]="'No se pudieron cargar los premios ' + year()" message="Revisa la conexión e inténtalo otra vez." />
       }
       @if (!data.isLoading() && !data.error() && !awards().length) {
-        <app-fallback-panel kind="empty" title="Todavía no hay archivo de 2025" message="Los resultados de ese año se publican desde el panel, en Archivo." />
+        <app-fallback-panel kind="empty" [title]="'Todavía no hay archivo de ' + year()" message="Los resultados de ese año se publican desde el panel, en Archivo." />
       }
-      <nav aria-label="Categorías 2025" class="jump">
+      <nav [attr.aria-label]="'Categorías ' + year()" class="jump">
         @for (c of awards(); track c.id) {
           <a class="btn" [href]="fragmentHref(c.id)" (click)="go($event, c.id)">{{ c.title }}</a>
         }
@@ -101,8 +101,12 @@ export function settleAwardFragment(id = location.hash.replace(/^#/, '')): void 
   `,
 })
 export class Awards2025Page {
+  readonly year = input(2025);
   private readonly site = inject(SITE);
-  private readonly data = resource({ loader: () => this.site.getAwardsArchive(2025) });
+  private readonly data = resource({
+    params: () => this.year(),
+    loader: ({ params }) => this.site.getAwardsArchive(params),
+  });
   constructor() { afterNextRender(() => settleAwardFragment()); }
   protected awards() { return this.data.value()?.categories ?? []; }
   protected opinions() { return this.data.value()?.opinions ?? []; }

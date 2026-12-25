@@ -18,6 +18,8 @@ export interface NomineeImage { name: string; image: string }
 
 export type ChoiceMode = 'single' | 'multiple' | 'text';
 export type UserRole = 'admin' | 'editor' | 'user';
+/** Plantilla visual del post. Null o ausente = publicación simple. */
+export type PostTemplate = 'awards-results';
 
 /** Categoría votable de un año (colección `categories`). */
 export interface Category {
@@ -29,10 +31,6 @@ export interface Category {
   nomineeImages?: NomineeImage[];
   /** Selección única (radio), múltiple (casillas) o texto libre. */
   choiceMode?: ChoiceMode;
-  /** Inicio de la ventana, en ms. Null = sin fecha de inicio. */
-  opensAt?: number | null;
-  /** Cierre de la ventana, en ms. Null = sin fecha de fin. */
-  closesAt?: number | null;
   archived?: boolean;
 }
 
@@ -79,6 +77,8 @@ export interface Post {
    * El id estable es `premios-{año}` (rutas viejas redirigen ahí).
    */
   contestYear?: number | null;
+  /** Resultados de premios usa el mismo armado visual que 2025. */
+  template?: PostTemplate | null;
 }
 
 export type AccountStatus = 'pending' | 'approved' | 'rejected';

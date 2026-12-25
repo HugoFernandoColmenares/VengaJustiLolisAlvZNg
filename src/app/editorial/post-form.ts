@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { errorText } from '../awards/domain';
-import { Post } from '../core/backend/models';
+import { Post, PostTemplate } from '../core/backend/models';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { ImageField } from '../media/image-field';
 import { DataTable, TableRow } from '../shared/data-table';
@@ -44,9 +44,18 @@ import { FallbackPanel } from '../shared/fallback-panel';
             <span class="hint">Texto plano, hasta 20 000 caracteres. Los saltos de línea se respetan.</span></div>
           <div class="field"><label for="pg">Etiquetas</label><input id="pg" name="tags" [(ngModel)]="post.tags" placeholder="lore, premios" [readonly]="viewOnly()"></div>
           <div class="field">
-            <label for="py">Año de premios (opcional)</label>
-            <input id="py" name="pyear" type="number" min="2000" max="2100" [(ngModel)]="post.contestYear" placeholder="2026" [readonly]="viewOnly()">
-            <span class="hint">Si lo llenas, el post muestra la encuesta de ese año.</span>
+            <label for="ptpl">Plantilla</label>
+            <select id="ptpl" name="ptemplate" [(ngModel)]="post.template" [disabled]="viewOnly()">
+              <option value="">Sin plantilla</option>
+              <option value="awards-results">Resultados de premios</option>
+            </select>
+            <span class="hint">Sin plantilla publica el texto tal cual. Resultados de premios usa el mismo armado visual que 2025.</span>
+          </div>
+          <div class="field">
+            <label for="py">{{ post.template === 'awards-results' ? 'Año del archivo' : 'Año de premios (opcional)' }}</label>
+            <input id="py" name="pyear" type="number" min="2000" max="2100" [(ngModel)]="post.contestYear" placeholder="2026" [readonly]="viewOnly()"
+                   [required]="post.template === 'awards-results'">
+            <span class="hint">{{ post.template === 'awards-results' ? 'El post muestra los resultados de ese año.' : 'Si lo llenas, el post muestra la encuesta de ese año.' }}</span>
           </div>
           @if (!viewOnly()) {
             <app-image-field label="Portada del post" folder="posts" [url]="post.image" (urlChange)="post.image = $event" (busyChange)="onBusy($event)" />
@@ -109,7 +118,7 @@ export class PostForm {
         title: post.title,
         author: post.authorName,
         date: this.dates.transform(post.createdAt, 'shortDate') ?? '',
-        tags: post.contestYear ? `Premios ${post.contestYear}` : post.tags.join(', '),
+        tags: post.template === 'awards-results' ? `Resultados ${post.contestYear ?? ''}`.trim() : post.contestYear ? `Premios ${post.contestYear}` : post.tags.join(', '),
       },
       canDelete: this.identity.user()?.isAdmin === true,
     }));
@@ -168,6 +177,7 @@ export class PostForm {
       tags: item.tags.join(', '),
       image: item.image ?? '',
       contestYear: item.contestYear ?? null,
+      template: item.template === 'awards-results' ? 'awards-results' : '',
     };
   }
   protected cancel() {
@@ -183,12 +193,14 @@ export class PostForm {
     this.msg.set('');
     const image = httpsImageUrl(this.post.image);
     const contestYear = this.post.contestYear ? Number(this.post.contestYear) : null;
+    const template = this.post.template === 'awards-results' ? 'awards-results' as const : null;
     const draft = {
       title: this.post.title.trim(),
       body: this.post.body.trim(),
       tags: this.post.tags.split(',').map(t => t.trim()).filter(Boolean),
       image,
       contestYear,
+      template,
     };
     const id = this.editing();
     if (id) {
@@ -221,5 +233,5 @@ export class PostForm {
 }
 
 function blankPost() {
-  return { title: '', body: '', tags: '', image: '', contestYear: null as number | null };
+  return { title: '', body: '', tags: '', image: '', contestYear: null as number | null, template: '' as '' | PostTemplate };
 }

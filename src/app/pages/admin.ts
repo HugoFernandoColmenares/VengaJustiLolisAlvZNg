@@ -103,8 +103,9 @@ export class AdminHomePage {
       const year = (await this.site.getSiteConfig()).activeAwardsYear;
       const posts = await this.editorial.listPosts();
       const cats = this.identity.user()?.isAdmin ? await this.awards.listCategories(year) : [];
+      const poll = this.identity.user()?.isAdmin ? await this.awards.getPoll(`premios-${year}`) : null;
       const users = this.identity.user()?.isAdmin ? await this.identity.listUsers() : [];
-      return { posts: posts.length, open: cats.filter(c => categoryIsOpen(c)).length, pending: users.filter(u => u.status === 'pending').length };
+      return { posts: posts.length, open: cats.filter(c => categoryIsOpen(c, poll)).length, pending: users.filter(u => u.status === 'pending').length };
     },
   });
   protected pending = computed(() => this.data.value()?.pending ?? 0);

@@ -162,11 +162,6 @@ service cloud.firestore {
               && nomineesOk(request.resource.data.nominees))
         );
     }
-    function windowOk() {
-      return (!('opensAt' in request.resource.data) || request.resource.data.opensAt == null || request.resource.data.opensAt is int)
-        && (!('closesAt' in request.resource.data) || request.resource.data.closesAt == null || request.resource.data.closesAt is int);
-    }
-
     match /categories/{catId} {
       allow read: if true;
       allow create: if isAdmin()
@@ -175,23 +170,33 @@ service cloud.firestore {
         && categoryNomineesOk()
         && request.resource.data.open is bool
         && request.resource.data.order is int
-        && categoryImageOk() && choiceModeOk() && windowOk()
+        && categoryImageOk() && choiceModeOk()
         && catId == string(request.resource.data.year) + '_' + request.resource.data.slug;
       allow update: if isAdmin()
         && !changed().hasAny(['year', 'slug'])
         && categoryNomineesOk()
-        && categoryImageOk() && choiceModeOk() && windowOk();
+        && categoryImageOk() && choiceModeOk();
       allow delete: if isAdmin();
     }
 
     function catOf(year, categoryId) {
       return get(/databases/$(database)/documents/categories/$(string(year) + '_' + categoryId)).data;
     }
+    function pollPath(cat) {
+      return /databases/$(database)/documents/polls/$(cat.get('pollId', 'premios-' + string(cat.year)));
+    }
+    function pollWindowOpen(poll) {
+      return poll.status == 'open'
+        && (poll.get('opensAt', null) == null || poll.opensAt <= request.time.toMillis())
+        && (poll.get('closesAt', null) == null || poll.closesAt > request.time.toMillis());
+    }
+    function pollAllowsVotes(cat) {
+      return !exists(pollPath(cat)) || pollWindowOpen(get(pollPath(cat)).data);
+    }
     function categoryAcceptsVotes(cat) {
       return cat.open == true
         && cat.get('archived', false) != true
-        && (cat.get('opensAt', null) == null || cat.opensAt <= request.time.toMillis())
-        && (cat.get('closesAt', null) == null || cat.closesAt > request.time.toMillis());
+        && pollAllowsVotes(cat);
     }
     function voteChoicesOk(cat) {
       let data = request.resource.data;
@@ -244,7 +249,8 @@ service cloud.firestore {
 
     match /tallies/{tallyId} {
       function categoryClosed() {
-        return get(/databases/$(database)/documents/categories/$(tallyId)).data.open == false;
+        let cat = get(/databases/$(database)/documents/categories/$(tallyId)).data;
+        return cat.open == false || (exists(pollPath(cat)) && !pollWindowOpen(get(pollPath(cat)).data));
       }
       function myVote() { return votePath(tallyId + '_' + request.auth.uid); }
       function voteHasNominee(nominee) {
@@ -293,7 +299,8 @@ service cloud.firestore {
       }
       allow read: if true;
       allow create: if isStaff() && postOk() && request.resource.data.authorUid == request.auth.uid
-        && (!('contestYear' in request.resource.data) || request.resource.data.contestYear == null || request.resource.data.contestYear is int);
+        && (!('contestYear' in request.resource.data) || request.resource.data.contestYear == null || request.resource.data.contestYear is int)
+        && (!('template' in request.resource.data) || request.resource.data.template == null || request.resource.data.template == 'awards-results');
       allow update: if isStaff() && postOk() && !changed().hasAny(['authorUid', 'createdAt']);
       allow delete: if isAdmin();
     }
@@ -301,7 +308,7 @@ service cloud.firestore {
     match /post_drafts/{draftId} {
       function draftOk() {
         return request.resource.data.keys().hasOnly([
-            'title', 'body', 'tags', 'image', 'contestYear', 'targetPostId',
+            'title', 'body', 'tags', 'image', 'contestYear', 'template', 'targetPostId',
             'authorUid', 'authorName', 'createdAt', 'updatedAt', 'publishedPostId', 'publishedAt'
           ])
           && request.resource.data.title is string && request.resource.data.title.size() > 0
@@ -314,6 +321,8 @@ service cloud.firestore {
                   && request.resource.data.image.matches('^https://ebhxbmtmrayolmlkdsom\\.supabase\\.co/storage/v1/object/public/vengajusti/.*')))
           && (!('contestYear' in request.resource.data) || request.resource.data.contestYear == null
               || request.resource.data.contestYear is int)
+          && (!('template' in request.resource.data) || request.resource.data.template == null
+              || request.resource.data.template == 'awards-results')
           && request.resource.data.updatedAt is int;
       }
       allow read: if isStaff();

@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { settleAwardFragment } from '../awards/awards-2025';
 import { contestYearFromId, fallbackContestPost } from '../awards/domain';
 import { YearContest } from '../awards/year-contest';
+import { Awards2025Page } from '../awards/awards-2025';
 import { EDITORIAL } from './editorial.port';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { FallbackPanel } from '../shared/fallback-panel';
@@ -12,7 +13,7 @@ import { applyPageMeta, postDescription, restorePageMeta } from '../shared/page-
 
 @Component({
   selector: 'app-post-detail',
-  imports: [RouterLink, DatePipe, YearContest, FallbackPanel],
+  imports: [RouterLink, DatePipe, YearContest, Awards2025Page, FallbackPanel],
   template: `
     <div class="container page stack">
       <p><a routerLink="/posts">← Volver a posts</a></p>
@@ -27,7 +28,9 @@ import { applyPageMeta, postDescription, restorePageMeta } from '../shared/page-
           <div class="body">{{ p.body }}</div>
           @if (p.tags.length) { <p class="tags">@for (t of p.tags; track t) { <span class="badge">#{{ t }}</span> }</p> }
         </article>
-        @if (p.contestYear) {
+        @if (p.template === 'awards-results' && p.contestYear) {
+          <app-awards-2025 [year]="p.contestYear" />
+        } @else if (p.contestYear) {
           <app-year-contest [year]="p.contestYear" />
         }
       } @else {

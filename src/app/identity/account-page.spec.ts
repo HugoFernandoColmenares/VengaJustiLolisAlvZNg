@@ -10,9 +10,9 @@ const kevin: AppUser = {
   email: 'kevin@example.com', photoURL: null, isAdmin: false, status: 'pending',
 };
 
-function identityFor(user: AppUser | null, updateProfile = async () => undefined): IdentityPort {
+function identityFor(user: AppUser | null, updateProfile = async () => undefined, kind: IdentityPort['kind'] = 'local'): IdentityPort {
   return {
-    kind: 'local',
+    kind,
     user: signal(user),
     ready: signal(true),
     whenReady: () => Promise.resolve(),
@@ -60,5 +60,20 @@ describe('AccountPage', () => {
     await fixture.whenStable();
     const save = fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(save.disabled).toBe(true);
+  });
+
+  it('si Google falla, muestra el aviso y no se queda callada', async () => {
+    const port = identityFor(null, async () => undefined, 'firebase');
+    port.signIn = async () => {
+      throw Object.assign(new Error('popup'), { code: 'auth/popup-blocked' });
+    };
+    const fixture = await render(port);
+    const button = [...fixture.nativeElement.querySelectorAll('button')].find((node: HTMLButtonElement) =>
+      node.textContent?.includes('Iniciar sesión con Google'),
+    ) as HTMLButtonElement;
+    button.click();
+    await fixture.whenStable();
+    const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert?.textContent).toContain('bloqueó la ventana');
   });
 });

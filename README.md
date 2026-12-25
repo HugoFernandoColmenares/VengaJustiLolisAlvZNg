@@ -30,12 +30,14 @@ npm test -- --watch=false
 npm run test:rules   # emulador de Firestore; pide Java 21+; no toca el proyecto real
 npm run mcp          # conector para un agente (stdio). Lee siempre; escribe solo si MCP_WRITES_ENABLED=1
 npm run test:mcp     # pruebas del conector (lectura y escritura)
+npm run test:smoke   # CSP del build: hash de beasties, hoja global y apis.google.com
 ```
 
 ## Build
 ```bash
 npm run build        # dist/vengajusti/browser (+ 404.html y .nojekyll para Pages)
 npm run serve:dist   # http://localhost:4300/VengaJustiLolisAlvZNg/ (igual que en Pages)
+npm run test:smoke   # falla si la CSP bloquea el CSS global o el acceso con Google
 ```
 
 ## Firebase en local (`.env`)
@@ -93,7 +95,7 @@ Current notes for the Angular app. Architecture and design stay in English; the 
 
 - [Architecture](docs/files/architecture.md) — routes, domain boundaries, folder layout, typing, MCP write path
 - [Design](docs/files/design.md) — the comic system as implemented
-- [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `contest-rejected-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
+- [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `cuenta-desktop.png`, `contest-rejected-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
 
 ## Documentación
 - [Imágenes en Supabase Storage](docs/files/imagenes-supabase.md)

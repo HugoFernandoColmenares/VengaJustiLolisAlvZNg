@@ -9,6 +9,7 @@
     "test": "ng test",
     "test:rules": "node scripts/test-rules.mjs",
     "serve:dist": "node scripts/serve-dist.mjs",
+    "test:smoke": "node scripts/smoke-prod.mjs",
     "env:local": "node --env-file-if-exists=.env scripts/inject-firebase-env.mjs",
     "mcp": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env mcp/server.mjs",
     "test:mcp": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test mcp/read.test.mjs mcp/write.test.mjs"

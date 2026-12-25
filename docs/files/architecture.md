@@ -13,7 +13,7 @@ This document describes the code as it is. The Spanish [guia-arquitectura.md](gu
 | Identity and data | Firebase Auth (Google) and Firestore on the Spark plan, behind the `Backend` interface |
 | No credentials | `LocalBackend` persists a seeded database in `localStorage` (`vjl-demo-db-v1`) |
 | Images | Browser-side WebP resize, then the Supabase Edge Function `vengajusti-upload`. Spark has no Firebase Storage |
-| Tests | Vitest via `ng test` (app), `npm run test:mcp` (connector) and `vitest.rules.config.ts` (Firestore rules, needs Java) |
+| Tests | Vitest via `ng test` (app), `npm run test:mcp` (connector), `vitest.rules.config.ts` (Firestore rules, needs Java) and `npm run test:smoke` (production CSP) |
 | Agent connector | `npm run mcp`: six read tools always on; write tools behind `MCP_WRITES_ENABLED=1` and an admin ID token |
 | Hosting | GitHub Actions builds `dist/vengajusti/browser` and publishes GitHub Pages. `scripts/spa-404.mjs` adds `404.html` and `.nojekyll` |
 | Node | 24. Angular 22 requires `^22.22.3`, `^24.15`, or `>=26` |
@@ -121,9 +121,11 @@ Image upload verifies a Firebase ID token with Google's JWKS and then reads `adm
 
 ## Build and test
 
-`npm test -- --watch=false` covers the local backend, image policy, the 2025 fragment URL, rejected versus pending copy, and the hidden chart while a category is open. `npm run test:mcp` covers the read connector and the write tools with a mocked `fetch`. `npm run test:rules` covers the tally read, the nominee checks and `post_drafts`; it needs Java 21 or newer. If `java` on the PATH is older, `scripts/test-rules.mjs` looks for a newer JDK.
+`npm test -- --watch=false` covers the local backend, image policy, the 2025 fragment URL, rejected versus pending copy, the hidden chart while a category is open, and the Google sign-in error copy. `npm run test:mcp` covers the read connector and the write tools with a mocked `fetch`. `npm run test:rules` covers the tally read, the nominee checks and `post_drafts`; it needs Java 21 or newer. If `java` on the PATH is older, `scripts/test-rules.mjs` looks for a newer JDK. `npm run test:smoke` reads the production `index.html`, checks that `script-src` allows the beasties hash and `https://apis.google.com`, and opens the served build in a headless browser to confirm `styles-*.css` is no longer `media="print"`.
 
-`npm run build` completes with an initial payload of about 296 kB raw / 84 kB transferred, and the Firebase chunk lazy. No budget error. The production base href is `/VengaJustiLolisAlvZNg/`.
+The CSP in `src/index.html` keeps `script-src` without `'unsafe-inline'`. Production beasties injects one inline script that flips the global stylesheet from `media="print"` to `media="all"`; that script is allowed by hash. Google sign-in loads `apis.google.com`. If a failed popup happens, `/cuenta` and `/admin` show a `role="alert"` notice.
+
+`npm run build` completes with an initial payload of about 309 kB raw / 87 kB transferred, and the Firebase chunk lazy. No budget error. The production base href is `/VengaJustiLolisAlvZNg/`.
 
 ## Local run
 

@@ -5,6 +5,7 @@ import { birthdayProblem, errorText, nicknameProblem } from '../awards/domain';
 import { applyPageMeta, restorePageMeta } from '../shared/page-meta';
 import { DemoSignIn } from './demo-sign-in';
 import { IDENTITY } from './identity.port';
+import { signInErrorText } from './sign-in-error';
 
 /** Perfil: el apodo es el nombre del grupo. El correo lo pone Google y no se edita. */
 @Component({
@@ -20,9 +21,13 @@ import { IDENTITY } from './identity.port';
             <p>El grupo usa Google. No hay contraseña: entras y confirmas quién eres. El apodo es el nombre que ven los demás. El correo no se cambia.</p>
             @if (identity.kind === 'local') {
               <p>Modo demo: estas cuentas solo viven en este navegador.</p>
+            } @else {
+              <p class="speech">¡Identifícate, terrícola!</p>
             }
+            @if (signInError()) { <p class="notice notice--error" role="alert">{{ signInError() }}</p> }
             <div class="actions">
-              <button class="btn btn--pink" type="button" (click)="identity.signIn()">
+              <button class="btn btn--pink" type="button" (click)="enter()" [disabled]="signingIn()">
+                @if (identity.kind !== 'local') { <span class="g-mark" aria-hidden="true">G</span> }
                 {{ identity.kind === 'local' ? 'Entrar como admin de prueba' : 'Iniciar sesión con Google' }}
               </button>
               <app-demo-sign-in />
@@ -71,7 +76,10 @@ import { IDENTITY } from './identity.port';
   `,
   styles: `
     .actions { display: flex; flex-wrap: wrap; gap: 1rem; }
-    .who { display: flex; gap: 1.6rem; align-items: center; }
+    @media (max-width: 520px) { .actions { flex-direction: column; align-items: stretch; } }
+    .speech { font-family: var(--f-retro); font-size: 2.2rem; background: var(--c-yellow); border: var(--bw) solid #000; box-shadow: var(--sh-sm); padding: .6rem 1.2rem; margin: 0; display: inline-block; transform: rotate(-1deg); }
+    .g-mark { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border: 2px solid #000; background: #fff; font-family: var(--f-display); font-size: 1.8rem; line-height: 1; }
+    .who { display: flex; gap: 1.6rem; align-items: center; flex-wrap: wrap; }
     .who p { margin: 0 0 .6rem; overflow-wrap: anywhere; }
     .who img, .letter { width: 7.2rem; height: 7.2rem; border: var(--bw) solid #000; object-fit: cover; flex: 0 0 auto; }
     .letter { display: grid; place-items: center; background: var(--c-yellow); font-family: var(--f-display); font-size: 3.2rem; }
@@ -84,7 +92,9 @@ export class AccountPage {
   protected readonly birthday = signal('');
   protected readonly notice = signal('');
   protected readonly error = signal('');
+  protected readonly signInError = signal('');
   protected readonly busy = signal(false);
+  protected readonly signingIn = signal(false);
   private readonly title = inject(Title);
   private readonly meta = inject(Meta);
   private seen = '';
@@ -119,6 +129,18 @@ export class AccountPage {
     if (status === 'approved') return 'Aprobada';
     if (status === 'rejected') return 'Rechazada';
     return 'Pendiente';
+  }
+
+  protected async enter() {
+    this.signInError.set('');
+    this.signingIn.set(true);
+    try {
+      await this.identity.signIn();
+    } catch (error: unknown) {
+      this.signInError.set(signInErrorText(error));
+    } finally {
+      this.signingIn.set(false);
+    }
   }
 
   protected async save(event: Event) {

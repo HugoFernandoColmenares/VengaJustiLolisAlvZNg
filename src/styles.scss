@@ -32,7 +32,7 @@ img { max-width: 100%; height: auto; display: block; }
 .skip-link { position: absolute; left: 1rem; top: -10rem; z-index: 2000; }
 .skip-link:focus { top: 1rem; }
 
-.container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 var(--s-4); }
+.container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 clamp(1.2rem, 4vw, 1.6rem); }
 .stack { display: flex; flex-direction: column; gap: var(--s-6); }
 .page { padding-block: var(--s-6) var(--s-8); }
 
@@ -78,6 +78,7 @@ img { max-width: 100%; height: auto; display: block; }
 .field label { font-family: var(--f-display); font-size: 2rem; letter-spacing: .1rem; }
 .field input, .field textarea, .field select {
   font: inherit; padding: var(--s-2) var(--s-3); border: var(--bw) solid var(--c-ink); background: #fff; box-shadow: var(--shadow-inner, inset 3px 3px 0 rgba(0,0,0,.08));
+  width: 100%; max-width: 100%; min-height: 4.4rem;
 }
 .field textarea { min-height: 14rem; resize: vertical; }
 .hint { font-size: 1.4rem; color: var(--c-muted); }

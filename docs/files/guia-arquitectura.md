@@ -16,11 +16,11 @@
 ```
 ├─ .github/workflows/      deploy.yml (main → Pages) y ci.yml (PRs)
 ├─ docs/files/             guías de arquitectura, diseño, imágenes y MCP
-├─ docs/screenshots/       capturas antes (a-*, b-*) y después (new-*)
+├─ docs/screenshots/       capturas actuales sin prefijo, más a-*/b-* (sitios viejos) y new-* (pase anterior)
 ├─ legacy/awards/          sitio original de premios (HTML/CSS/JS)
 ├─ legacy/lore/            sitio original de lore (copia de FeithNoir/vengajustilolisalvz)
-├─ public/                 favicon, og-image.png (se copian tal cual)
-├─ scripts/                spa-404.mjs (crea 404.html y .nojekyll), serve-dist.mjs (sirve el build como Pages)
+├─ public/                 favicon, iconos de la app, manifiesto y og-image.png (se copian tal cual)
+├─ scripts/                spa-404.mjs, serve-dist.mjs y smoke-prod.mjs (CSP del build)
 ├─ supabase/               config.toml (verify_jwt = false) y functions/vengajusti-upload (subida de imágenes)
 ├─ src/environments/       environment.ts (config de Firebase VACÍA en el repo, se inyecta en el deploy + año de votación + URL de la función)
 ├─ src/app/

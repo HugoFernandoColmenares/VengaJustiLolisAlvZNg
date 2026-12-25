@@ -68,7 +68,7 @@ import { IDENTITY } from './identity/identity.port';
     .demo-bar, .pending-bar, .session-bar { margin: 0; line-height: 1.2; text-align: center; font-family: var(--f-retro); font-size: 1.8rem; padding: .4rem 1rem; overflow-wrap: anywhere; }
     .session-bar { display: flex; gap: 1rem; justify-content: center; align-items: center; flex-wrap: wrap; background: #fff; border-bottom: var(--bw) solid #000; }
     .session-bar a { color: inherit; }
-    .session-bar .btn { min-height: 3.6rem; font-size: 1.6rem; }
+    .session-bar .btn { min-height: 4.4rem; font-size: 1.6rem; }
     .demo-bar { background: #000; color: var(--c-yellow); }
     .pending-bar { background: var(--c-pink); color: #000; }
     main { display: block; min-height: 60vh; outline: none; }

@@ -52,11 +52,17 @@ import { environment } from '../../environments/environment';
     .hero { background: var(--c-blue); border-bottom: var(--bw) solid #000; padding: 6rem 0 7rem;
       background-image: radial-gradient(rgba(0,0,0,.18) 1.5px, transparent 1.5px); background-size: 14px 14px; }
     .hero__inner { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2rem; }
-    .hero__title { font-size: clamp(4.6rem, 13vw, 11rem); color: #fff; transform: rotate(-2deg);
+    .hero__title { font-size: clamp(3.8rem, 12vw, 11rem); color: #fff; transform: rotate(-2deg); max-width: 100%;
+      padding-inline: .4rem; overflow-wrap: anywhere; hyphens: manual;
       text-shadow: 5px 5px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000; }
     .hero__title span { color: var(--c-yellow); display: inline-block; }
-    .hero__tag { font-family: var(--f-retro); line-height: 1.2; font-size: clamp(2rem, 4vw, 2.8rem); background: #fff; border: var(--bw) solid #000; padding: .4rem 1.6rem; box-shadow: var(--sh-sm); max-width: 60rem; }
-    .hero__cta { display: flex; flex-wrap: wrap; gap: 1.6rem; justify-content: center; }
+    .hero__tag { font-family: var(--f-retro); line-height: 1.2; font-size: clamp(2rem, 4vw, 2.8rem); background: #fff; border: var(--bw) solid #000; padding: .4rem 1.6rem; box-shadow: var(--sh-sm); max-width: min(60rem, 100%); }
+    .hero__cta { display: flex; flex-wrap: wrap; gap: 1.6rem; justify-content: center; width: 100%; }
+    .hero__cta .btn { max-width: 100%; }
+    @media (max-width: 420px) {
+      .hero { padding: 4.4rem 0 5.2rem; }
+      .hero__cta { flex-direction: column; align-items: stretch; }
+    }
     .intro { max-width: 90rem; margin: 0 auto; }
     .intro__title { color: var(--c-pink-ink); }
     .winners { list-style: none; padding: 0; margin: 0; }

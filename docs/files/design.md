@@ -82,6 +82,7 @@ Screenshots from the December 2026 demo walkthrough live in `docs/screenshots/`.
 | Home, logged out | [home-desktop.png](../screenshots/home-desktop.png) | [home-mobile.png](../screenshots/home-mobile.png) |
 | Mobile menu | — | [nav-mobile.png](../screenshots/nav-mobile.png) |
 | Posts | [posts-desktop.png](../screenshots/posts-desktop.png) | [posts-mobile.png](../screenshots/posts-mobile.png) |
+| Account, logged out | [cuenta-desktop.png](../screenshots/cuenta-desktop.png) | [cuenta-mobile.png](../screenshots/cuenta-mobile.png) |
 | 2026 ballot, logged out | [contest-2026-logged-out-desktop.png](../screenshots/contest-2026-logged-out-desktop.png) | — |
 | 2026 ballot, pending | [contest-pending-viewport-desktop.png](../screenshots/contest-pending-viewport-desktop.png) | — |
 | 2026 ballot, rejected | [contest-rejected-desktop.png](../screenshots/contest-rejected-desktop.png) | — |

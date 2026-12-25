@@ -18,7 +18,7 @@ import { httpsImageUrl } from '../media/image-optimize.data';
         @for (p of posts.value() ?? []; track p.id; let i = $index) {
           <li class="card" [class.tilt-l]="i % 2 === 0" [class.tilt-r]="i % 2 === 1">
             <a class="post" [routerLink]="['/posts', p.id]">
-              @if (cover(p.image); as src) { <img class="thumb" [src]="src" alt=""> }
+              @if (cover(p.image); as src) { <img class="thumb" [src]="src" alt="" loading="lazy" decoding="async"> }
               <span class="meta">{{ p.createdAt | date: 'longDate' }} · {{ p.authorName }}</span>
               @if (p.contestYear) { <span class="badge">Premios {{ p.contestYear }}</span> }
               <h2>{{ p.title }}</h2>
@@ -26,7 +26,15 @@ import { httpsImageUrl } from '../media/image-optimize.data';
               <span class="more">Leer más →</span>
             </a>
           </li>
-        } @empty { @if (!posts.isLoading()) { <li class="notice">Aún no hay posts. ¡La Grieta está tranquila (por ahora)!</li> } }
+        } @empty { @if (!posts.isLoading()) {
+          <li class="notice empty">
+            <p>Aún no hay posts. ¡La Grieta está tranquila (por ahora)!</p>
+            <p class="empty__links">
+              <a class="btn" routerLink="/posts/premios-2025">Ganadores 2025</a>
+              <a class="btn btn--blue" routerLink="/lore">Entrar al lore</a>
+            </p>
+          </li>
+        } }
       </ul>
     </div>
   `,
@@ -39,6 +47,8 @@ import { httpsImageUrl } from '../media/image-optimize.data';
     .meta { font-family: var(--f-retro); font-size: 1.9rem; color: var(--c-muted); }
     .more { font-family: var(--f-display); font-size: 2rem; color: var(--c-pink-ink); }
     .post:hover .more { text-decoration: underline; }
+    .empty p { margin: 0 0 1.2rem; }
+    .empty__links { display: flex; flex-wrap: wrap; gap: 1.2rem; margin: 0; }
   `,
 })
 export class PostsPage {

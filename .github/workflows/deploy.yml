@@ -36,6 +36,7 @@ jobs:
           FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
       - run: npm run build
+      - run: npm run test:smoke
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/vengajusti/browser

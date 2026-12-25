@@ -3,14 +3,23 @@ import { LoreNav } from './lore-nav';
 import { comicFill } from '../shared/comic-fill';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { SITE } from '../site/site.port';
+import { FallbackPanel } from '../shared/fallback-panel';
 
 @Component({
   selector: 'app-characters',
-  imports: [LoreNav],
+  imports: [LoreNav, FallbackPanel],
   template: `
     <div class="container page stack">
       <h1 class="page-title">{{ section() === 'groups' ? 'Grupos organizados' : 'El elenco estelar' }} <small>(es un decir)</small></h1>
       <app-lore-nav />
+      @if (data.isLoading()) {
+        <app-fallback-panel kind="loading" title="Cargando el elenco" message="Estoy leyendo personajes y grupos." />
+      } @else if (data.error()) {
+        <app-fallback-panel kind="error" title="No se pudo cargar el elenco" message="Revisa la conexión e inténtalo otra vez." />
+      }
+      @if (section() !== 'groups' && !characters().length && !data.isLoading()) {
+        <app-fallback-panel kind="empty" title="Todavía no hay elenco" message="Los personajes se cargan desde el lore del sitio." />
+      }
       @if (section() !== 'groups') {
       <ul class="grid grid--4 chars">
         @for (c of characters(); track c.id; let i = $index) {
@@ -25,6 +34,9 @@ import { SITE } from '../site/site.port';
           </li>
         }
       </ul>
+      }
+      @if (section() !== 'cast' && !factions().length && !data.isLoading()) {
+        <app-fallback-panel kind="empty" title="Todavía no hay grupos" message="Los grupos organizados se cargan desde el lore del sitio." />
       }
       @if (section() !== 'cast') {
       <section aria-labelledby="facciones">

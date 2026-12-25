@@ -1,14 +1,16 @@
 import { Component, DestroyRef, inject, resource } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
 import { applyPageMeta, restorePageMeta } from '../shared/page-meta';
 import { LoreNav } from './lore-nav';
 import { InkStamp } from '../shared/ink-stamp';
 import { SITE } from '../site/site.port';
 import { DEFAULT_LORE_WORLD } from '../site/site-defaults';
+import { FallbackPanel } from '../shared/fallback-panel';
 
 @Component({
   selector: 'app-lore',
-  imports: [InkStamp, LoreNav],
+  imports: [InkStamp, LoreNav, FallbackPanel, RouterLink],
   template: `
     <div class="container page stack">
       <header>
@@ -17,6 +19,14 @@ import { DEFAULT_LORE_WORLD } from '../site/site-defaults';
         <app-lore-nav />
       </header>
 
+      @if (data.isLoading()) {
+        <app-fallback-panel kind="loading" title="Cargando el lore" message="Estoy leyendo La Grieta desde el backend." />
+      } @else if (data.error()) {
+        <app-fallback-panel kind="error" title="No se pudo cargar el lore" message="Revisa la conexión e inténtalo otra vez."
+                            actionLabel="Volver al inicio" actionLink="/" />
+      } @else if (!world().synopsis.length) {
+        <app-fallback-panel kind="empty" title="El lore todavía no está publicado" message="Un editor puede cargarlo desde el panel de administración." />
+      } @else {
       <section class="card tilt-l narrow" aria-labelledby="sinopsis">
         <h2 id="sinopsis" class="card__head">¿De qué va esto? (Sinopsis)</h2>
         <div class="card__body">@for (p of world().synopsis; track $index) { <p [innerHTML]="p"></p> }</div>
@@ -43,6 +53,7 @@ import { DEFAULT_LORE_WORLD } from '../site/site-defaults';
       }
 
       <p class="center"><a class="btn btn--yellow" routerLink="/lore/elenco">Conoce al elenco estelar →</a></p>
+      }
     </div>
   `,
   styles: `

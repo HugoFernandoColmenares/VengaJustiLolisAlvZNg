@@ -73,7 +73,8 @@ The footer stamps a pink "FINISH!" tab over the dark band, 8 rem below the page.
 | Forms | `admin.ts`, `styles.scss` | Labeled fields, comic borders. File input disabled in demo, with an explanation |
 | Lists | `shared/data-table.ts`, `card-grid.ts`, `pagination.ts`, `filter-bar.ts` | Posts and forum switch cards/table. Admin uses the table. Pagination keeps long lists off an infinite scroll |
 | Medals | `shared/medal-rack.ts` | Rank and organized-group medals on `/cuenta`. New kinds register on `MedalService` |
-| 404 | `not-found.ts` | "404: te tragó la Grieta" and a yellow home button |
+| 404 | `shared/not-found.ts` | "404: te tragó la Grieta" and a yellow home button |
+| Alertas | `alert-host.ts` | Toasts and modal confirms for info, success, warning, error, and danger |
 
 ## Page-by-page
 

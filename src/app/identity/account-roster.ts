@@ -7,6 +7,7 @@ import { FilterBar } from '../shared/filter-bar';
 import { matchesQuery, paginate } from '../shared/list-query';
 import { Pagination } from '../shared/pagination';
 import { IDENTITY } from './identity.port';
+import { AlertService } from '../shared/alert.service';
 
 @Component({
   selector: 'app-account-roster',
@@ -60,6 +61,7 @@ import { IDENTITY } from './identity.port';
 })
 export class AccountRoster {
   protected readonly identity = inject(IDENTITY);
+  private readonly alerts = inject(AlertService);
   protected readonly msg = signal('');
   protected readonly err = signal('');
   protected readonly filter = signal<string>('pending');
@@ -116,7 +118,13 @@ export class AccountRoster {
     this.role = user?.role ?? 'user';
   }
   protected async reject(uid: string) {
-    if (!confirm('¿Rechazar esta cuenta?')) return;
+    const ok = await this.alerts.confirm({
+      title: 'Rechazar cuenta',
+      message: '¿Rechazar esta cuenta? No podrá votar ni escribir en el foro.',
+      tone: 'danger',
+      confirmLabel: 'Rechazar',
+    });
+    if (!ok) return;
     await this.setStatus(uid, 'rejected');
   }
 
@@ -131,10 +139,13 @@ export class AccountRoster {
     try {
       await this.identity.setUserStatus(uid, status);
       this.msg.set('Listo. El estado de la cuenta quedó actualizado.');
+      this.alerts.success('El estado de la cuenta quedó actualizado.');
       this.tick.update(n => n + 1);
       this.selected.set(null);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo actualizar la cuenta.'));
+      const text = errorText(error, 'No se pudo actualizar la cuenta.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
 

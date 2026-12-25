@@ -5,13 +5,14 @@ import { DataTable, TableRow } from '../shared/data-table';
 import { FilterBar } from '../shared/filter-bar';
 import { matchesQuery, paginate } from '../shared/list-query';
 import { Pagination } from '../shared/pagination';
+import { FallbackPanel } from '../shared/fallback-panel';
 import { ListView, ViewToggle } from '../shared/view-toggle';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { EDITORIAL } from './editorial.port';
 
 @Component({
   selector: 'app-posts',
-  imports: [CardGrid, DataTable, FilterBar, Pagination, ViewToggle],
+  imports: [CardGrid, DataTable, FilterBar, Pagination, ViewToggle, FallbackPanel],
   providers: [DatePipe],
   template: `
     <div class="container page stack">
@@ -21,8 +22,13 @@ import { EDITORIAL } from './editorial.port';
                         (queryChange)="setQuery($event)" (selectedChange)="setTag($event)" />
         <app-view-toggle [view]="view()" (viewChange)="view.set($event)" />
       </div>
-      @if (posts.isLoading()) { <p class="notice" role="status">Cargando posts…</p> }
-      @if (posts.error()) { <p class="notice notice--error" role="alert">No se pudieron cargar los posts.</p> }
+      @if (posts.isLoading()) {
+        <app-fallback-panel kind="loading" title="Cargando posts" message="Estoy sacando las publicaciones del grupo." />
+      }
+      @if (posts.error()) {
+        <app-fallback-panel kind="error" title="No se pudieron cargar los posts" message="Revisa la conexión e inténtalo otra vez."
+                            actionLabel="Volver al inicio" actionLink="/" />
+      }
       @if (view() === 'cards') {
         <app-card-grid [items]="cards()" empty="No hay posts con ese filtro." />
       } @else {

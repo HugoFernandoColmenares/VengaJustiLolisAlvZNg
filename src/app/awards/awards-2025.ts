@@ -4,6 +4,7 @@ import { comicFill, comicHero } from '../shared/comic-fill';
 import { BarChart } from './bar-chart';
 import { WinnerSlab } from './winner-slab';
 import { SITE } from '../site/site.port';
+import { FallbackPanel } from '../shared/fallback-panel';
 
 /** Enlace a la misma ruta. Un "#id" suelto, con `<base href>`, abre la portada. */
 export function awardFragmentHref(pathname: string, id: string): string {
@@ -31,11 +32,18 @@ export function settleAwardFragment(id = location.hash.replace(/^#/, '')): void 
 
 @Component({
   selector: 'app-awards-2025',
-  imports: [BarChart, WinnerSlab, InkStamp],
+  imports: [BarChart, WinnerSlab, InkStamp, FallbackPanel],
   template: `
     <div class="stack">
-      @if (data.isLoading()) { <p class="notice" role="status">Cargando premios 2025…</p> }
-      @if (!data.isLoading() && !awards().length) { <p class="notice">Los resultados de 2025 todavía no están en el archivo del sitio.</p> }
+      @if (data.isLoading()) {
+        <app-fallback-panel kind="loading" title="Cargando premios 2025" message="Estoy leyendo el archivo del año." />
+      }
+      @if (data.error()) {
+        <app-fallback-panel kind="error" title="No se pudieron cargar los premios 2025" message="Revisa la conexión e inténtalo otra vez." />
+      }
+      @if (!data.isLoading() && !data.error() && !awards().length) {
+        <app-fallback-panel kind="empty" title="Todavía no hay archivo de 2025" message="Los resultados de ese año se publican desde el panel, en Archivo." />
+      }
       <nav aria-label="Categorías 2025" class="jump">
         @for (c of awards(); track c.id) {
           <a class="btn" [href]="fragmentHref(c.id)" (click)="go($event, c.id)">{{ c.title }}</a>

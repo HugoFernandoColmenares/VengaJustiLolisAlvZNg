@@ -9,6 +9,7 @@ import { matchesQuery, paginate } from '../shared/list-query';
 import { Pagination } from '../shared/pagination';
 import { AWARDS } from './awards.port';
 import { categoryWriteProblem, errorText, fromDatetimeLocal, toDatetimeLocal } from './domain';
+import { AlertService } from '../shared/alert.service';
 
 @Component({
   selector: 'app-category-form',
@@ -75,6 +76,7 @@ export class CategoryForm {
   readonly year = input.required<number>();
   readonly pollId = input<string | null>(null);
   private readonly awards = inject(AWARDS);
+  private readonly alerts = inject(AlertService);
   protected readonly msg = signal('');
   protected readonly err = signal('');
   protected readonly uploads = signal(0);
@@ -168,7 +170,17 @@ export class CategoryForm {
     const why = this.problem();
     if (why) {
       this.err.set(why);
+      this.alerts.warning(why);
       return;
+    }
+    if (this.editing()) {
+      const ok = await this.alerts.confirm({
+        title: 'Guardar pregunta',
+        message: `¿Guardar los cambios de «${this.cat.title}»?`,
+        tone: 'warning',
+        confirmLabel: 'Guardar',
+      });
+      if (!ok) return;
     }
     const names = this.nomineeNames();
     const nomineeImages = names.flatMap(n => {
@@ -193,10 +205,13 @@ export class CategoryForm {
         ...(nomineeImages.length ? { nomineeImages } : {}),
       });
       this.msg.set(this.editing() ? 'Cambios guardados.' : `Pregunta "${this.cat.title}" guardada.`);
+      this.alerts.success(this.editing() ? 'Los cambios de la pregunta quedaron guardados.' : `Pregunta "${this.cat.title}" guardada.`);
       this.cancel();
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo guardar la categoría.'));
+      const text = errorText(error, 'No se pudo guardar la categoría.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
 
@@ -228,14 +243,23 @@ export class CategoryForm {
   protected async removeId(id: string) {
     const item = (this.cats.value() ?? []).find(category => category.id === id);
     if (!item) return;
-    if (!confirm(`¿Archivar «${item.title}»?`)) return;
+    const ok = await this.alerts.confirm({
+      title: 'Archivar pregunta',
+      message: `¿Archivar «${item.title}»? Dejará de aparecer en la votación.`,
+      tone: 'danger',
+      confirmLabel: 'Archivar',
+    });
+    if (!ok) return;
     this.err.set('');
     try {
       await this.awards.deleteCategory(item.year, item.id);
       this.msg.set(`Se archivó «${item.title}».`);
+      this.alerts.success(`Se archivó «${item.title}».`);
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo archivar la categoría.'));
+      const text = errorText(error, 'No se pudo archivar la categoría.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
   protected async toggleId(id: string) {

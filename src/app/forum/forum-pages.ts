@@ -12,6 +12,8 @@ import { matchesQuery, paginate } from '../shared/list-query';
 import { Pagination } from '../shared/pagination';
 import { ListView, ViewToggle } from '../shared/view-toggle';
 import { FORUM } from './forum.port';
+import { AlertService } from '../shared/alert.service';
+import { FallbackPanel } from '../shared/fallback-panel';
 
 function forumAccess(current: AppUser | null) {
   return {
@@ -23,7 +25,7 @@ function forumAccess(current: AppUser | null) {
 
 @Component({
   selector: 'app-forum-index',
-  imports: [RouterLink],
+  imports: [RouterLink, FallbackPanel],
   template: `
     <div class="container page stack">
       <h1 class="page-title">Foro VJL</h1>
@@ -33,7 +35,13 @@ function forumAccess(current: AppUser | null) {
       } @else if (!identity.user()?.isAdmin && identity.user()?.status !== 'approved') {
         <p class="notice">Tu cuenta tiene que estar aprobada para entrar al foro.</p>
       } @else {
-        @if (boards.isLoading()) { <p class="notice" role="status">Cargando tableros…</p> }
+        @if (boards.isLoading()) {
+          <app-fallback-panel kind="loading" title="Cargando tableros" message="Estoy abriendo el cibercafé." />
+        } @else if (boards.error()) {
+          <app-fallback-panel kind="error" title="No se pudieron cargar los tableros" message="Revisa la conexión e inténtalo otra vez." />
+        } @else if (!(boards.value() ?? []).length) {
+          <app-fallback-panel kind="empty" title="Todavía no hay tableros" message="Un admin puede crearlos desde el panel." />
+        }
         <ul class="boards">
           @for (b of boards.value() ?? []; track b.id) {
             <li class="card board">
@@ -65,7 +73,7 @@ export class ForumIndexPage {
 
 @Component({
   selector: 'app-forum-board',
-  imports: [RouterLink, FormsModule, CardGrid, DataTable, FilterBar, Pagination, ViewToggle],
+  imports: [RouterLink, FormsModule, CardGrid, DataTable, FilterBar, Pagination, ViewToggle, FallbackPanel],
   providers: [DatePipe],
   template: `
     <div class="container page stack">
@@ -76,6 +84,9 @@ export class ForumIndexPage {
         <p class="notice">Entra y espera la aprobación para leer el foro. <a routerLink="/cuenta">Entrar</a></p>
       } @else if (!access().canRead) {
         <p class="notice">Tu cuenta tiene que estar aprobada para entrar al foro.</p>
+      } @else if (!boards.isLoading() && boards.value() && !boards.value()!.some(board => board.id === boardId())) {
+        <app-fallback-panel kind="missing" title="Ese tablero no existe" message="Puede que lo hayan borrado o que el enlace esté mal."
+                            actionLabel="Volver al foro" actionLink="/foro" />
       } @else {
         @if (access().canWrite) {
           <form class="card card__body" (ngSubmit)="create()">
@@ -112,6 +123,7 @@ export class ForumBoardPage {
   readonly boardId = input.required<string>();
   protected readonly identity = inject(IDENTITY);
   private readonly forum = inject(FORUM);
+  private readonly alerts = inject(AlertService);
   private readonly router = inject(Router);
   protected title = '';
   protected body = '';
@@ -177,16 +189,19 @@ export class ForumBoardPage {
     this.err.set('');
     try {
       const id = await this.forum.createThread({ boardId: this.boardId(), title: this.title, body: this.body, tags: [] });
+      this.alerts.success('El tema quedó publicado.');
       await this.router.navigate(['/foro', this.boardId(), id]);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo crear el tema.'));
+      const text = errorText(error, 'No se pudo crear el tema.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
 }
 
 @Component({
   selector: 'app-forum-thread',
-  imports: [RouterLink, FormsModule, DatePipe],
+  imports: [RouterLink, FormsModule, DatePipe, FallbackPanel],
   template: `
     <div class="container page stack">
       <p class="crumbs"><a routerLink="/foro">Foro</a> » <a [routerLink]="['/foro', boardId()]">{{ boardId() }}</a> » Tema</p>
@@ -194,6 +209,9 @@ export class ForumBoardPage {
         <p class="notice">Entra y espera la aprobación para leer el foro. <a routerLink="/cuenta">Entrar</a></p>
       } @else if (!access().canRead) {
         <p class="notice">Tu cuenta tiene que estar aprobada para entrar al foro.</p>
+      } @else if (!thread.isLoading() && !thread.value()) {
+        <app-fallback-panel kind="missing" title="Ese tema no existe" message="Puede que esté oculto o que el enlace ya no sirva."
+                            actionLabel="Volver al tablero" [actionLink]="['/foro', boardId()]" />
       } @else {
         @if (thread.value(); as t) {
           <h1 class="page-title">{{ t.title }}</h1>
@@ -258,6 +276,7 @@ export class ForumThreadPage {
   readonly threadId = input.required<string>();
   protected readonly identity = inject(IDENTITY);
   private readonly forum = inject(FORUM);
+  private readonly alerts = inject(AlertService);
   protected replyBody = '';
   protected quoted: { author: string; excerpt: string } | null = null;
   protected readonly err = signal('');
@@ -301,22 +320,28 @@ export class ForumThreadPage {
     this.replyBody = '';
   }
   protected async edit(id: string, body: string) {
-    const next = prompt('Editar mensaje', body);
+    const next = await this.alerts.prompt({ title: 'Editar mensaje', message: 'Cambia el texto y guarda.', value: body, confirmLabel: 'Guardar' });
     if (next == null) return;
     try {
       await this.forum.editPost(id, next);
+      this.alerts.success('El mensaje quedó actualizado.');
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo editar.'));
+      const text = errorText(error, 'No se pudo editar.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
   protected async report(postId: string) {
-    const reason = prompt('Motivo del reporte');
-    if (!reason) return;
+    const reason = await this.alerts.prompt({ title: 'Reportar mensaje', message: 'Cuenta el motivo del reporte.', placeholder: 'Motivo', confirmLabel: 'Enviar reporte' });
+    if (!reason?.trim()) return;
     try {
       await this.forum.reportPost(postId, this.threadId(), reason);
+      this.alerts.success('El reporte quedó enviado.');
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo reportar.'));
+      const text = errorText(error, 'No se pudo reportar.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
   protected async mod(patch: { pinned?: boolean; locked?: boolean; hidden?: boolean }) {

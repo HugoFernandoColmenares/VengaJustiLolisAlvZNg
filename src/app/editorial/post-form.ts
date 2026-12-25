@@ -12,10 +12,12 @@ import { matchesQuery, paginate } from '../shared/list-query';
 import { Pagination } from '../shared/pagination';
 import { EDITORIAL } from './editorial.port';
 import { IDENTITY } from '../identity/identity.port';
+import { AlertService } from '../shared/alert.service';
+import { FallbackPanel } from '../shared/fallback-panel';
 
 @Component({
   selector: 'app-post-form',
-  imports: [FormsModule, ImageField, DataTable, FilterBar, Pagination],
+  imports: [FormsModule, ImageField, DataTable, FilterBar, Pagination, FallbackPanel],
   providers: [DatePipe],
   template: `
     <div class="stack">
@@ -27,6 +29,11 @@ import { IDENTITY } from '../identity/identity.port';
         </div>
         <app-filter-bar [query]="query()" [selected]="tag()" [options]="tagOptions()" searchId="admin-posts-buscar" filterId="admin-posts-tag"
                         (queryChange)="setQuery($event)" (selectedChange)="setTag($event)" />
+        @if (posts.isLoading()) {
+          <app-fallback-panel kind="loading" title="Cargando posts" message="Estoy sacando la lista del backend." />
+        } @else if (posts.error()) {
+          <app-fallback-panel kind="error" title="No se pudieron cargar los posts" message="Revisa la conexión e inténtalo otra vez." />
+        }
         <app-data-table [columns]="columns" [rows]="rows()" (view)="open($event)" (edit)="editId($event)" (remove)="removeId($event)" />
         <app-pagination [page]="slice().page" [pages]="slice().pages" [total]="slice().total" (pageChange)="page.set($event)" />
       } @else {
@@ -62,6 +69,7 @@ import { IDENTITY } from '../identity/identity.port';
 export class PostForm {
   private readonly editorial = inject(EDITORIAL);
   protected readonly identity = inject(IDENTITY);
+  private readonly alerts = inject(AlertService);
   private readonly router = inject(Router);
   private readonly dates = inject(DatePipe);
   protected readonly err = signal('');
@@ -129,14 +137,23 @@ export class PostForm {
   protected async removeId(id: string) {
     const item = (this.posts.value() ?? []).find(post => post.id === id);
     if (!item || !this.identity.user()?.isAdmin) return;
-    if (!confirm(`¿Eliminar «${item.title}»?`)) return;
+    const ok = await this.alerts.confirm({
+      title: 'Eliminar post',
+      message: `¿Eliminar «${item.title}»? Esta acción no se puede deshacer.`,
+      tone: 'danger',
+      confirmLabel: 'Eliminar',
+    });
+    if (!ok) return;
     this.err.set('');
     try {
       await this.editorial.deletePost(item.id);
       this.msg.set(`Se borró «${item.title}».`);
+      this.alerts.success(`Se borró «${item.title}».`);
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo borrar el post.'));
+      const text = errorText(error, 'No se pudo borrar el post.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
   private fill(item: Post, viewOnly: boolean) {
@@ -174,18 +191,31 @@ export class PostForm {
       contestYear,
     };
     const id = this.editing();
+    if (id) {
+      const ok = await this.alerts.confirm({
+        title: 'Guardar cambios',
+        message: `¿Guardar los cambios de «${draft.title}»?`,
+        tone: 'warning',
+        confirmLabel: 'Guardar',
+      });
+      if (!ok) return;
+    }
     try {
       if (id) {
         await this.editorial.updatePost(id, draft);
         this.msg.set('Cambios guardados.');
+        this.alerts.success('Los cambios del post quedaron guardados.');
         this.cancel();
         this.tick.update(n => n + 1);
       } else {
         const created = await this.editorial.createPost(draft);
+        this.alerts.success('El post quedó publicado.');
         await this.router.navigate(['/posts', created]);
       }
     } catch (error: unknown) {
-      this.err.set(errorText(error, id ? 'No se pudo guardar el post.' : 'No se pudo publicar.'));
+      const text = errorText(error, id ? 'No se pudo guardar el post.' : 'No se pudo publicar.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
 }

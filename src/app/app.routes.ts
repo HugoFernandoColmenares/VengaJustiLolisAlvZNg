@@ -39,5 +39,5 @@ export const routes: Routes = [
       { path: 'foro', loadComponent: () => import('./pages/admin-modules').then(m => m.AdminForumPage) },
     ],
   },
-  { path: '**', title: 'Te perdiste en la Grieta', loadComponent: () => import('./pages/not-found').then(m => m.NotFoundPage) },
+  { path: '**', title: 'Te perdiste en la Grieta', loadComponent: () => import('./shared/not-found').then(m => m.NotFoundPage) },
 ];

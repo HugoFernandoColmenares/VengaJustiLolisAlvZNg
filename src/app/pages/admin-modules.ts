@@ -10,6 +10,7 @@ import { AWARDS } from '../awards/awards.port';
 import { errorText, fromDatetimeLocal, toDatetimeLocal } from '../awards/domain';
 import { AwardsArchive, ForumBoard, LoreCast, LoreCharacter, LoreFaction, LoreWorld, Poll, PollStatus, SiteConfig } from '../core/backend/models';
 import { DEFAULT_SITE } from '../site/site-defaults';
+import { AlertService } from '../shared/alert.service';
 import { DataTable, TableRow } from '../shared/data-table';
 import { FilterBar } from '../shared/filter-bar';
 import { daysUntil, matchesQuery, paginate } from '../shared/list-query';
@@ -79,6 +80,7 @@ export class AdminBlogPage {}
 })
 export class AdminVotesPage {
   private readonly awards = inject(AWARDS);
+  private readonly alerts = inject(AlertService);
   protected readonly msg = signal('');
   protected readonly err = signal('');
   protected readonly query = signal('');
@@ -175,20 +177,32 @@ export class AdminVotesPage {
         questions: this.draft.questions,
       });
       this.msg.set('Votación guardada.');
+      this.alerts.success('La votación quedó guardada.');
       this.closeForm();
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo guardar la votación.'));
+      const text = errorText(error, 'No se pudo guardar la votación.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
   protected async removePoll(id: string) {
-    if (!confirm('¿Archivar esta votación?')) return;
+    const ok = await this.alerts.confirm({
+      title: 'Archivar votación',
+      message: '¿Archivar esta votación? Dejará de estar activa.',
+      tone: 'danger',
+      confirmLabel: 'Archivar',
+    });
+    if (!ok) return;
     try {
       await this.awards.deletePoll(id);
       this.msg.set('Votación archivada.');
+      this.alerts.success('La votación quedó archivada.');
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo archivar la votación.'));
+      const text = errorText(error, 'No se pudo archivar la votación.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
 }
@@ -360,6 +374,7 @@ export class AdminArchivePage {
 })
 export class AdminLorePage {
   private readonly site = inject(SITE);
+  private readonly alerts = inject(AlertService);
   protected tagline = '';
   protected synopsis = '';
   protected gameStatus = '';
@@ -466,7 +481,13 @@ export class AdminLorePage {
     }
   }
   protected async removeRow(id: string) {
-    if (!confirm('¿Eliminar este elemento del lore?')) return;
+    const ok = await this.alerts.confirm({
+      title: 'Eliminar del lore',
+      message: '¿Eliminar este elemento del lore?',
+      tone: 'danger',
+      confirmLabel: 'Eliminar',
+    });
+    if (!ok) return;
     if (id.startsWith('c:')) this.cast = { ...this.cast, characters: this.cast.characters.filter(item => item.id !== id.slice(2)) };
     else this.cast = { ...this.cast, factions: this.cast.factions.filter(item => item.name !== id.slice(2)) };
     await this.persistCast();
@@ -493,10 +514,13 @@ export class AdminLorePage {
         locations,
       });
       this.msg.set('Mundo guardado.');
+      this.alerts.success('El mundo del lore quedó guardado.');
       this.formOpen.set(false);
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo guardar el mundo.'));
+      const text = errorText(error, 'No se pudo guardar el mundo.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
   protected async saveCharacter() {
@@ -516,10 +540,13 @@ export class AdminLorePage {
     try {
       await this.site.saveLoreCast(this.cast);
       this.msg.set('Lore guardado.');
+      this.alerts.success('El elenco y los grupos quedaron guardados.');
       this.formOpen.set(false);
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo guardar el lore.'));
+      const text = errorText(error, 'No se pudo guardar el lore.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
 }
@@ -645,6 +672,7 @@ export class AdminSitePage {
   styles: `.actions { display: flex; flex-wrap: wrap; gap: .8rem; }`,
 })
 export class AdminForumPage {
+  private readonly alerts = inject(AlertService);
   protected readonly identity = inject(IDENTITY);
   private readonly forum = inject(FORUM);
   protected boardName = '';
@@ -720,16 +748,26 @@ export class AdminForumPage {
     this.err.set('');
     try {
       if (id.startsWith('b:')) {
-        if (!confirm('¿Eliminar este tablero?')) return;
+        const ok = await this.alerts.confirm({
+          title: 'Eliminar tablero',
+          message: '¿Eliminar este tablero? Los temas que tenga dejarán de verse en el foro.',
+          tone: 'danger',
+          confirmLabel: 'Eliminar',
+        });
+        if (!ok) return;
         await this.forum.deleteBoard(id.slice(2));
         this.msg.set('Tablero eliminado.');
+        this.alerts.success('El tablero quedó eliminado.');
       } else {
         await this.forum.resolveReport(id.slice(2));
         this.msg.set('Reporte marcado como visto.');
+        this.alerts.success('El reporte quedó marcado como visto.');
       }
       this.tick.update(n => n + 1);
     } catch (error: unknown) {
-      this.err.set(errorText(error, 'No se pudo completar la acción.'));
+      const text = errorText(error, 'No se pudo completar la acción.');
+      this.err.set(text);
+      this.alerts.error(text);
     }
   }
   protected async saveBoard() {

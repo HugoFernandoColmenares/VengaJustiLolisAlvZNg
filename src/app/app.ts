@@ -1,13 +1,14 @@
 import { Component, effect, inject, resource, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { IDENTITY } from './identity/identity.port';
+import { AlertHost } from './shared/alert-host';
 import { SITE } from './site/site.port';
 import { DEFAULT_SITE } from './site/site-defaults';
 
 @Component({
   selector: 'app-root',
   host: { '(document:keydown.escape)': 'closeMenu()' },
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AlertHost],
   template: `
     <a class="btn btn--dark skip-link" href="#contenido" (click)="skipToContent($event)">Saltar al contenido</a>
     <header class="site-header">
@@ -48,6 +49,7 @@ import { DEFAULT_SITE } from './site/site-defaults';
       }
     }
     <main id="contenido" tabindex="-1"><router-outlet /></main>
+    <app-alert-host />
     <footer class="site-footer">
       <p class="copyright">© {{ year }} {{ site.value()?.siteName || 'VengaJustiLolis Alv Z' }}</p>
       <p class="credits">{{ site.value()?.footer?.credit || 'Desarrollado con amor y caos por' }}

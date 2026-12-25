@@ -7,15 +7,18 @@ import { contestYearFromId, fallbackContestPost } from '../awards/domain';
 import { YearContest } from '../awards/year-contest';
 import { EDITORIAL } from './editorial.port';
 import { httpsImageUrl } from '../media/image-optimize.data';
+import { FallbackPanel } from '../shared/fallback-panel';
 import { applyPageMeta, postDescription, restorePageMeta } from '../shared/page-meta';
 
 @Component({
   selector: 'app-post-detail',
-  imports: [RouterLink, DatePipe, YearContest],
+  imports: [RouterLink, DatePipe, YearContest, FallbackPanel],
   template: `
     <div class="container page stack">
       <p><a routerLink="/posts">← Volver a posts</a></p>
-      @if (post.isLoading()) { <p class="notice" role="status">Cargando…</p> }
+      @if (post.isLoading()) {
+        <app-fallback-panel kind="loading" title="Cargando el post" message="Estoy buscando esta publicación." />
+      }
       @else if (post.value(); as p) {
         <article class="card card__body art">
           @if (cover(p.image); as src) { <img class="cover" [src]="src" [alt]="'Portada: ' + p.title"> }
@@ -27,7 +30,11 @@ import { applyPageMeta, postDescription, restorePageMeta } from '../shared/page-
         @if (p.contestYear) {
           <app-year-contest [year]="p.contestYear" />
         }
-      } @else { <p class="notice notice--error">Este post se lo tragó la Grieta.</p> }
+      } @else {
+        <app-fallback-panel kind="missing" title="Este post se lo tragó la Grieta"
+                            message="No está publicado o el enlace ya no sirve."
+                            actionLabel="Volver a posts" actionLink="/posts" />
+      }
     </div>
   `,
   styles: `

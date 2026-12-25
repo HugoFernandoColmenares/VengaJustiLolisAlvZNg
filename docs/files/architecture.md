@@ -55,8 +55,8 @@ src/app/
   lore/                  lore page, cast/groups page, lore nav. Demo seeds from lore.data.ts
   medals/                medal model and scalable medal service
   media/                 image field, optimize, upload client
-  pages/                 home, admin shell, admin modules, not-found
-  shared/                table, card grid, pagination, filters, view toggle, medal rack
+  pages/                 home, admin shell, admin modules
+  shared/                table, card grid, pagination, filters, view toggle, medal rack, 404, fallbacks, alerts
   core/backend/          Backend intersection, models, Firebase and local implementations
 src/environments/environment.ts
 firestore.rules, firestore.indexes.json, firebase.json

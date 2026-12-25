@@ -28,7 +28,7 @@
 │  ├─ core/backend/        backend.ts (interfaz + token), local-backend.ts, firebase-backend.ts, backend.provider.ts, models.ts
 │  ├─ core/data/           image-optimize.data.ts (preset WebP). lore.data.ts y awards-2025.data.ts solo siembran el modo demo
 │  ├─ core/services/media/ optimización en canvas y subida a la Edge Function
-│  ├─ shared/              tabla, tarjetas, paginación, filtros, medallas, sello y meta
+│  ├─ shared/              tabla, tarjetas, paginación, filtros, medallas, 404, fallbacks, alertas, sello y meta
 │  ├─ medals/              modelo y servicio de medallas
 │  └─ pages/               home, lore, posts, cuenta, foro, admin, not-found
 ├─ firestore.rules · firestore.indexes.json · firebase.json

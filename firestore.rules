@@ -91,7 +91,8 @@ service cloud.firestore {
 
     match /public_profiles/{uid} {
       function profileShape() {
-        return request.resource.data.keys().hasOnly(['nickname','role','photoURL','signature','title','birthdayMD','joinedAt','postCount','lastPostAt'])
+        return request.resource.data.keys().hasOnly(['nickname','role','photoURL','signature','title','birthdayMD','joinedAt','postCount','lastPostAt','groupId'])
+          && (!('groupId' in request.resource.data) || request.resource.data.groupId == null || (request.resource.data.groupId is string && request.resource.data.groupId.size() <= 80))
           && request.resource.data.get('signature', '').size() <= 200
           && request.resource.data.get('title', '').size() <= 40;
       }
@@ -99,7 +100,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid && isApproved() && profileShape()
         && request.resource.data.postCount == 0;
       allow update: if signedIn() && request.auth.uid == uid && profileShape()
-        && changed().hasOnly(['nickname','role','photoURL','signature','birthdayMD']);
+        && changed().hasOnly(['nickname','role','photoURL','signature','birthdayMD','groupId']);
       allow update: if signedIn() && request.auth.uid == uid
         && changed().hasOnly(['postCount','lastPostAt'])
         && request.resource.data.postCount == resource.data.postCount + 1;
@@ -278,6 +279,19 @@ service cloud.firestore {
         && request.resource.data.createdAt is int;
       allow update: if isStaff() && draftOk() && !changed().hasAny(['authorUid','createdAt']);
       allow delete: if isAdmin() || (isStaff() && resource.data.authorUid == request.auth.uid);
+    }
+
+    match /polls/{pollId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 140
+        && request.resource.data.description is string && request.resource.data.description.size() <= 2000
+        && request.resource.data.year is int
+        && request.resource.data.status in ['draft', 'open', 'closed', 'archived']
+        && (request.resource.data.opensAt == null || request.resource.data.opensAt is int)
+        && (request.resource.data.closesAt == null || request.resource.data.closesAt is int)
+        && (!('questionIds' in request.resource.data) || request.resource.data.questionIds is list);
+      allow delete: if isAdmin();
     }
 
     match /site_config/{docId} { allow read: if true; allow write: if isAdmin(); }

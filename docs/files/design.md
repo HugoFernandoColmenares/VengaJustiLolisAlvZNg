@@ -60,7 +60,7 @@ The footer stamps a pink "FINISH!" tab over the dark band, 8 rem below the page.
 
 | Piece | Where | Notes |
 |---|---|---|
-| Masthead | `app.ts` | Sticky yellow bar, skewed wordmark, Inicio, Posts, Lore, Elenco, Foro, and Entrar (or the nickname and Admin). Below 1024 px the links collapse behind a 48 px black button with an SVG menu icon and visually hidden "Menú". Escape closes it |
+| Masthead | `app.ts` | Sticky yellow bar, skewed wordmark, Inicio, Posts, Lore, Foro, and Entrar (or the nickname and Admin). Below 1024 px the links collapse behind a 48 px black button with an SVG menu icon and visually hidden "Menú". Escape closes it |
 | Demo / pending bars | `app.ts` | Black status strip in demo mode. Pink strip when the session is not approved, with distinct copy for rejected accounts |
 | Skip link | `app.ts` | Present. The handler focuses `#contenido` instead of using a bare `#` href, because `<base href>` would send `#id` to the site root |
 | Buttons | `styles.scss` | `.btn`, `.btn--pink`, `.btn--yellow`, `.btn--blue`, `.btn--dark`. Min height 44 px |
@@ -71,6 +71,8 @@ The footer stamps a pink "FINISH!" tab over the dark band, 8 rem below the page.
 | Speech bubbles | `awards-2025.ts` | "La voz del pueblo". Avatar is a literal `?` |
 | Cast card | `characters.ts` | Circle with the first letter, name, bio. Factions are left-bordered strips |
 | Forms | `admin.ts`, `styles.scss` | Labeled fields, comic borders. File input disabled in demo, with an explanation |
+| Lists | `shared/data-table.ts`, `card-grid.ts`, `pagination.ts`, `filter-bar.ts` | Posts and forum switch cards/table. Admin uses the table. Pagination keeps long lists off an infinite scroll |
+| Medals | `shared/medal-rack.ts` | Rank and organized-group medals on `/cuenta`. New kinds register on `MedalService` |
 | 404 | `not-found.ts` | "404: te tragó la Grieta" and a yellow home button |
 
 ## Page-by-page
@@ -98,6 +100,7 @@ Screenshots from the December 2026 demo walkthrough live in `docs/screenshots/`.
 | Admin, signed in | [admin-signed-in-desktop.png](../screenshots/admin-signed-in-desktop.png) | [admin-signed-in-mobile.png](../screenshots/admin-signed-in-mobile.png) |
 | Admin, users | [admin-usuarios-desktop.png](../screenshots/admin-usuarios-desktop.png) | — |
 | Admin, votes | [admin-votaciones-desktop.png](../screenshots/admin-votaciones-desktop.png) | — |
+| Admin, lore | [admin-lore-desktop.png](../screenshots/admin-lore-desktop.png) | — |
 | Forum | [foro-desktop.png](../screenshots/foro-desktop.png) | [foro-mobile.png](../screenshots/foro-mobile.png) |
 | 404 | [not-found-desktop.png](../screenshots/not-found-desktop.png) | — |
 
@@ -117,7 +120,7 @@ What to change, still inside that register:
 2. **Pink is a fill for black text.** Primary buttons and the pending banner should use black or `--c-ink` on `#EC4899`, or move to `--c-pink-ink` when the fill is cream. The white keyline on display type can stay. It does not fix 20 px button text.
 3. **Separate the title from its subtitle.** Give `.kicker` its own space under the pink rule, or move the rule into the title's padding so it cannot cross the tagline.
 4. **Portraits for the cast.** Initials on flat circles ([characters-desktop.png](../screenshots/characters-desktop.png)) read as a placeholder. The 2025 category heroes already generate comic patterns in CSS when `image` is null (`awards-2025.ts`, `bg()`). Reuse that pattern language per character, or commission eight small busts. Do not drop in stock avatars.
-5. **Masthead matches the map of the site.** Inicio, Posts, Lore, Elenco, Foro, Entrar. The current year's awards stay the pink home button.
+5. **Masthead matches the map of the site.** Inicio, Posts, Lore, Foro, Entrar. Elenco and groups stay inside Lore. The current year's awards stay the pink home button. The lore CTA on the blue hero is yellow.
 6. **One winner component, one chart palette.** The yellow slab and the six inks are copied. A single component fed by the CSS variables keeps the next category from inventing a seventh blue.
 7. **Voice stays the group's.** Lines such as the footer quote and the 404 are doing the job. Do not replace them with neutral product copy. Do fix the rejected-account screen, which currently says "pendiente" and "rechazada" in the same card ([contest-rejected-desktop.png](../screenshots/contest-rejected-desktop.png)).
 

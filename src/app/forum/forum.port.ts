@@ -15,7 +15,7 @@ export interface ForumPort {
   hidePost(postId: string, hidden: boolean): Promise<void>;
   deleteThread(id: string): Promise<void>;
   getPublicProfile(uid: string): Promise<PublicProfile | null>;
-  savePublicProfile(input: { signature: string; birthdayMD: string | null }): Promise<void>;
+  savePublicProfile(input: { signature: string; birthdayMD: string | null; groupId?: string | null }): Promise<void>;
   reportPost(postId: string, threadId: string, reason: string): Promise<void>;
   listReports(): Promise<ForumReport[]>;
   resolveReport(id: string): Promise<void>;

@@ -1,19 +1,20 @@
 import { Component, DestroyRef, inject, resource } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
 import { applyPageMeta, restorePageMeta } from '../shared/page-meta';
+import { LoreNav } from './lore-nav';
 import { InkStamp } from '../shared/ink-stamp';
 import { SITE } from '../site/site.port';
 import { DEFAULT_LORE_WORLD } from '../site/site-defaults';
 
 @Component({
   selector: 'app-lore',
-  imports: [RouterLink, InkStamp],
+  imports: [InkStamp, LoreNav],
   template: `
     <div class="container page stack">
       <header>
         <h1 class="page-title">La Grieta</h1>
         <p class="kicker">{{ world().tagline }}</p>
+        <app-lore-nav />
       </header>
 
       <section class="card tilt-l narrow" aria-labelledby="sinopsis">
@@ -41,7 +42,7 @@ import { DEFAULT_LORE_WORLD } from '../site/site-defaults';
         </section>
       }
 
-      <p class="center"><a class="btn btn--yellow" routerLink="/personajes">Conoce al elenco estelar →</a></p>
+      <p class="center"><a class="btn btn--yellow" routerLink="/lore/elenco">Conoce al elenco estelar →</a></p>
     </div>
   `,
   styles: `
@@ -57,13 +58,21 @@ import { DEFAULT_LORE_WORLD } from '../site/site-defaults';
 export class LorePage {
   private readonly site = inject(SITE);
   private readonly data = resource({ loader: () => this.site.getLoreWorld() });
-  protected world() { return this.data.value() ?? DEFAULT_LORE_WORLD; }
+  protected world() {
+    return this.data.value() ?? {
+      ...DEFAULT_LORE_WORLD,
+      tagline: '',
+      synopsis: [],
+      gameplay: { title: '', paragraphs: [], bullets: [] },
+      locations: [],
+    };
+  }
   constructor() {
     const title = inject(Title);
     const meta = inject(Meta);
     applyPageMeta(title, meta, {
       title: 'La Grieta — Lore de VengaJustiLolis',
-      description: DEFAULT_LORE_WORLD.tagline,
+      description: 'Lore de La Grieta, leído desde el backend del sitio.',
       path: '/lore',
     });
     inject(DestroyRef).onDestroy(() => restorePageMeta(title, meta));

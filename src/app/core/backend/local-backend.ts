@@ -12,7 +12,7 @@ import { DEMO_CATEGORIES, DEMO_POSTS, DEMO_USERS, DEMO_VOTES } from './demo-publ
 import { DEFAULT_ARCHIVE_2025, DEFAULT_FORUM_BOARDS, DEFAULT_LORE_CAST, DEFAULT_LORE_WORLD, DEFAULT_SITE } from '../../site/site-defaults';
 import {
   AccountStatus, AppUser, AwardsArchive, Category, ForumBoard, ForumPost, ForumReport, ForumThread, LoreCast, LoreWorld,
-  Post, PublicProfile, SiteConfig, UserAccount, UserRole, Vote, VoteResult,
+  Poll, Post, PublicProfile, SiteConfig, UserAccount, UserRole, Vote, VoteResult,
 } from './models';
 
 const KEY = 'vjl-demo-db-v2';
@@ -31,6 +31,7 @@ interface Db {
   forumPosts: ForumPost[];
   profiles: Record<string, PublicProfile>;
   reports: ForumReport[];
+  polls: Poll[];
 }
 
 const seededAt = calendarNoonUtc(2026, 0, 15);
@@ -50,6 +51,11 @@ const seed = (): Db => ({
   forumPosts: [],
   profiles: {},
   reports: [],
+  polls: [{
+    id: `premios-${environment.votingYear}`, title: `Premios ${environment.votingYear}`,
+    description: `Votación de los premios ${environment.votingYear}.`, year: environment.votingYear,
+    opensAt: null, closesAt: null, status: 'open', questions: [],
+  }],
 });
 
 /**
@@ -88,6 +94,7 @@ export class LocalBackend implements Backend {
         forumPosts: Array.isArray(parsed.forumPosts) ? parsed.forumPosts : [],
         profiles: parsed.profiles ?? {},
         reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+        polls: Array.isArray(parsed.polls) && parsed.polls.length ? parsed.polls : base.polls,
       };
     } catch { /* sin storage */ }
     return base;
@@ -127,6 +134,35 @@ export class LocalBackend implements Backend {
   async getIdToken(): Promise<string> { throw new Error('Modo demo: no hay token de Firebase.'); }
   async retryRegistration() { /* el alta demo es local */ }
 
+  async listPolls() {
+    return [...this.db.polls]
+      .map(poll => this.withQuestions(poll))
+      .sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, 'es'));
+  }
+  async getPoll(id: string) {
+    const poll = this.db.polls.find(item => item.id === id);
+    return poll ? this.withQuestions(poll) : null;
+  }
+  async savePoll(poll: Poll) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    const title = poll.title.trim();
+    if (!title) throw new Error('La votación necesita un título.');
+    const next = { ...poll, title, description: poll.description.trim(), questions: poll.questions ?? [] };
+    this.db.polls = [...this.db.polls.filter(item => item.id !== poll.id), next];
+    this.save();
+  }
+  private withQuestions(poll: Poll): Poll {
+    const questions = this.db.categories
+      .filter(category => !category.archived && (category.pollId ? category.pollId === poll.id : category.year === poll.year))
+      .sort((a, b) => a.order - b.order)
+      .map(category => ({ id: category.id, title: category.title }));
+    return { ...poll, questions };
+  }
+  async deletePoll(id: string) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    this.db.polls = this.db.polls.map(poll => poll.id === id ? { ...poll, status: 'archived' } : poll);
+    this.save();
+  }
   async listCategories(y: number) { return this.db.categories.filter(c => c.year === y).sort((a, b) => a.order - b.order); }
   async saveCategory(c: Omit<Category, 'id'> & { id?: string }) {
     this.requireAdmin();
@@ -433,14 +469,14 @@ export class LocalBackend implements Backend {
     return {
       uid, nickname: account.nickname.trim() || account.displayName, role: account.role, photoURL: account.photoURL,
       signature: '', title: '', birthdayMD: account.birthday ? account.birthday.slice(5) : null, joinedAt: account.createdAt,
-      postCount: 0, lastPostAt: null,
+      postCount: 0, lastPostAt: null, groupId: null,
     };
   }
-  async savePublicProfile(input: { signature: string; birthdayMD: string | null }) {
+  async savePublicProfile(input: { signature: string; birthdayMD: string | null; groupId?: string | null }) {
     const me = this.requireForum();
     this.ensureProfile(me);
     const signature = input.signature.trim().slice(0, 200);
-    this.db.profiles = { ...this.db.profiles, [me.uid]: { ...this.db.profiles[me.uid], signature, birthdayMD: input.birthdayMD } };
+    this.db.profiles = { ...this.db.profiles, [me.uid]: { ...this.db.profiles[me.uid], signature, birthdayMD: input.birthdayMD, groupId: input.groupId?.trim() || null } };
     this.save();
   }
   async reportPost(postId: string, threadId: string, reason: string) {

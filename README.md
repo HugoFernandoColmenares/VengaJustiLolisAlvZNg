@@ -2,10 +2,10 @@
 
 Sitio oficial del grupo **VengaJustiLolis Alv Z**: un chat de WhatsApp que se volvió partida de rol y luego metaficción compartida. Reúne en un solo lugar:
 
-- 📝 **Posts** del grupo (admins y editores publican). Cada año de premios es un post (`Premios VengaJusti 2026`): votación mientras esté abierta y resultados al cerrar.
-- 🏆 **Premios 2025**: el post del año muestra los resultados, los gráficos y "La voz del pueblo".
-- 🗳️ **Votación**: un voto por persona, por categoría y por año. Cada pregunta puede ser de selección única o múltiple, con fechas de inicio y fin. Hay que tener la cuenta aprobada y un apodo en `/cuenta`.
-- 🌪️ **Lore**: la Grieta, Ralexa, Noira, el Big Onii-chan, las facciones y Ciudad Nueva McOndo. El texto y el elenco se pueden editar en `/admin/lore`; si no hay documento, se usa el canon de `lore.data.ts`.
+- 📝 **Posts** del grupo. La lista pública pagina y alterna tarjetas y tabla. Admins y editores publican desde `/admin/blog`. Cada año de premios es un post (`Premios VengaJusti 2026`).
+- 🏆 **Premios 2025**: el post del año lee el archivo del backend y muestra resultados, gráficos y "La voz del pueblo".
+- 🗳️ **Votación**: un objeto `polls` con título, descripción, fechas, estado y preguntas. Un voto por persona, por pregunta y por año. Hay que tener la cuenta aprobada y un apodo en `/cuenta`.
+- 🌪️ **Lore**: la Grieta, el elenco y los grupos organizados viven en la pestaña Lore (`/lore`, `/lore/elenco`, `/lore/grupos`). El texto se edita en `/admin/lore` y se lee del backend.
 - 💬 **Foro** en `/foro`: tableros, temas y respuestas para cuentas aprobadas.
 
 Sitio publicado: https://vengajustilolisalvz.web.app/
@@ -98,14 +98,14 @@ Escritura (apagada por defecto): `get_write_status`, `list_post_drafts`, `get_po
 
 Los posts nuevos quedan en `post_drafts`, visibles solo para admins. Publicar es otra llamada con `confirm: true`. Las categorías nuevas nacen cerradas. Las reglas de Firestore siguen mandando: el proceso usa el ID token del admin, no una cuenta de servicio.
 
-Sin `FIREBASE_PROJECT_ID` y `FIREBASE_API_KEY` la lectura usa el catálogo demo (los mismos posts, categorías y el elenco de `lore.data.ts`) y la escritura se niega. Los conteos salen solo si la categoría está cerrada. `get_account` pide un ID token de Firebase y, sin proyecto configurado, no devuelve perfil. Cómo sacar el refresh token y el flujo de publicación: [docs/files/mcp-escritura.md](docs/files/mcp-escritura.md).
+Sin `FIREBASE_PROJECT_ID` y `FIREBASE_API_KEY` la lectura usa el catálogo demo (posts, categorías y el elenco sembrado en el backend local) y la escritura se niega. Los conteos salen solo si la categoría está cerrada. `get_account` pide un ID token de Firebase y, sin proyecto configurado, no devuelve perfil. Cómo sacar el refresh token y el flujo de publicación: [docs/files/mcp-escritura.md](docs/files/mcp-escritura.md).
 
 ## Documentation
 Current notes for the Angular app. Architecture and design stay in English; the operational guides stay in Spanish.
 
 - [Architecture](docs/files/architecture.md) — routes, domain boundaries, folder layout, typing, MCP write path
 - [Design](docs/files/design.md) — the comic system as implemented
-- [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `cuenta-desktop.png`, `foro-desktop.png`, `admin-signed-in-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
+- [Screenshots](docs/screenshots/) — this pass has no prefix (`home-desktop.png`, `posts-desktop.png`, `cuenta-desktop.png`, `foro-desktop.png`, `admin-signed-in-desktop.png`, `admin-votaciones-desktop.png`, `admin-lore-desktop.png`, `*-mobile.png`). Older shots stay: `a-*` / `b-*` legacy sites, `new-*` previous app pass
 
 ## Documentación
 - [Imágenes en Supabase Storage](docs/files/imagenes-supabase.md)

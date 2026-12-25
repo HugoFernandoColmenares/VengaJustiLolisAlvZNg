@@ -124,7 +124,7 @@ export class App {
   }
   protected links() {
     const nav = this.site.value()?.nav ?? DEFAULT_SITE.nav;
-    return nav.filter(item => item.path !== '/foro' || this.site.value()?.sections.forum !== false);
+    return nav.filter(item => item.path !== '/personajes' && (item.path !== '/foro' || this.site.value()?.sections.forum !== false));
   }
   protected readonly year = new Date().getFullYear();
 }

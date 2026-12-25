@@ -300,6 +300,20 @@ describe('foro', () => {
   });
 });
 
+describe('polls', () => {
+  it('el público lee una votación y solo un admin la escribe', async () => {
+    const guest = testEnv.unauthenticatedContext().firestore();
+    const admin = testEnv.authenticatedContext('admin1', { email: 'admin@example.com' }).firestore();
+    const poll = {
+      title: 'Premios 2026', description: 'Votación del año', year: 2026,
+      opensAt: null, closesAt: null, status: 'open', questionIds: ['miembro-del-ano'],
+    };
+    await assertSucceeds(setDoc(doc(admin, 'polls/premios-2026'), poll));
+    await assertSucceeds(getDoc(doc(guest, 'polls/premios-2026')));
+    await assertFails(setDoc(doc(guest, 'polls/premios-2026'), poll));
+  });
+});
+
 function newAccount(email: string, displayName: string) {
   return {
     email,

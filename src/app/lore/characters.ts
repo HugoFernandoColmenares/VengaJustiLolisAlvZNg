@@ -1,14 +1,17 @@
-import { Component, inject, resource } from '@angular/core';
+import { Component, inject, input, resource } from '@angular/core';
+import { LoreNav } from './lore-nav';
 import { comicFill } from '../shared/comic-fill';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { SITE } from '../site/site.port';
-import { DEFAULT_LORE_CAST } from '../site/site-defaults';
 
 @Component({
   selector: 'app-characters',
+  imports: [LoreNav],
   template: `
     <div class="container page stack">
-      <h1 class="page-title">El elenco estelar <small>(o algo así)</small></h1>
+      <h1 class="page-title">{{ section() === 'groups' ? 'Grupos organizados' : 'El elenco estelar' }} <small>(es un decir)</small></h1>
+      <app-lore-nav />
+      @if (section() !== 'groups') {
       <ul class="grid grid--4 chars">
         @for (c of characters(); track c.id; let i = $index) {
           <li class="card char" [id]="c.id" [class.tilt-l]="i % 2 === 0" [class.tilt-r]="i % 2 === 1">
@@ -22,7 +25,8 @@ import { DEFAULT_LORE_CAST } from '../site/site-defaults';
           </li>
         }
       </ul>
-
+      }
+      @if (section() !== 'cast') {
       <section aria-labelledby="facciones">
         <h2 id="facciones" class="section-title center">Grupos organizados <small>(es un decir)</small></h2>
         <ul class="factions">
@@ -33,6 +37,7 @@ import { DEFAULT_LORE_CAST } from '../site/site-defaults';
           }
         </ul>
       </section>
+      }
     </div>
   `,
   styles: `
@@ -51,12 +56,13 @@ import { DEFAULT_LORE_CAST } from '../site/site-defaults';
   `,
 })
 export class CharactersPage {
+  readonly section = input<'cast' | 'groups' | 'all'>('all');
   private readonly site = inject(SITE);
   private readonly data = resource({ loader: () => this.site.getLoreCast() });
   protected characters() {
-    return (this.data.value()?.characters ?? DEFAULT_LORE_CAST.characters).filter(c => c.visible !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    return (this.data.value()?.characters ?? []).filter(c => c.visible !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
-  protected factions() { return this.data.value()?.factions ?? DEFAULT_LORE_CAST.factions; }
+  protected factions() { return this.data.value()?.factions ?? []; }
   protected portrait(index: number) { return comicFill(index); }
   protected photo(url: string | null | undefined) { return httpsImageUrl(url); }
 }

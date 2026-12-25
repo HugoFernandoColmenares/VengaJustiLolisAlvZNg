@@ -26,15 +26,16 @@
 ├─ src/app/
 │  ├─ app.ts / app.routes.ts / app.config.ts
 │  ├─ core/backend/        backend.ts (interfaz + token), local-backend.ts, firebase-backend.ts, backend.provider.ts, models.ts
-│  ├─ core/data/           lore.data.ts, awards-2025.data.ts, image-optimize.data.ts (preset WebP)
+│  ├─ core/data/           image-optimize.data.ts (preset WebP). lore.data.ts y awards-2025.data.ts solo siembran el modo demo
 │  ├─ core/services/media/ optimización en canvas y subida a la Edge Function
-│  ├─ shared/              bar-chart.ts, image-field.ts, year-contest.ts (votación/resultados), pending-account.ts
-│  └─ pages/               home, awards-2025 (se incrusta en el post 2025), lore, characters, posts, post-detail, admin, not-found
+│  ├─ shared/              tabla, tarjetas, paginación, filtros, medallas, sello y meta
+│  ├─ medals/              modelo y servicio de medallas
+│  └─ pages/               home, lore, posts, cuenta, foro, admin, not-found
 ├─ firestore.rules · firestore.indexes.json · firebase.json
 ```
 
 ## Rutas
-El menú tiene **Inicio**, **Posts**, **Lore**, **Elenco**, **Foro** y **Entrar**. Lore y el elenco leen Firestore y, si no hay documento, usan `lore.data.ts`.
+El menú tiene **Inicio**, **Posts**, **Lore**, **Foro** y **Entrar**. Dentro de Lore se navega a La Grieta, Elenco y Grupos. Esas páginas leen Firestore.
 
 | Ruta | Contenido |
 |---|---|
@@ -45,10 +46,10 @@ El menú tiene **Inicio**, **Posts**, **Lore**, **Elenco**, **Foro** y **Entrar*
 | `/votar` | Redirige a `/posts/premios-{votingYear}` |
 | `/premios` y `/premios/:año` | Redirigen a `/posts/premios-:año` (`/premios` cae en 2025) |
 | `/lore` | Sinopsis, gameplay, Ciudad Nueva McOndo |
-| `/personajes` | Elenco y facciones |
+| `/lore/elenco`, `/lore/grupos` | Elenco y grupos. `/personajes` redirige a `/lore/elenco` |
 | `/foro` | Tableros, temas y respuestas. Solo cuentas aprobadas |
-| `/cuenta` | Apodo, cumpleaños y firma del foro |
-| `/admin` | Panel con módulos: usuarios, blog, votaciones, archivo, lore, sitio y foro |
+| `/cuenta` | Apodo, cumpleaños, firma del foro, grupo organizado y medallas |
+| `/admin` | Panel con tablas, paginación y filtros: usuarios, blog, votaciones, archivo, lore, sitio y foro |
 | `**` | 404 temático |
 
 ## ¿Por qué Firebase y no otra cosa?
@@ -80,13 +81,14 @@ Los componentes solo inyectan `BACKEND`; nunca importan Firebase.
 | `tallies` | `{year}_{categoryId}` | `year, categoryId, counts: { [nominado]: int }` | En la misma transacción del voto (+1), solo si la cuenta puede votar |
 | `posts` | auto, o `premios-{año}` | `title, body, tags[], authorUid, authorName, createdAt:number`, opcionales `image` (URL) y `contestYear:int` | Admins y editores |
 | `site_config`, `lore`, `awards_archive` | fijos o año | Textos, elenco y archivo histórico | Admin (lore: también editor) |
-| `forum_*`, `public_profiles` | varios | Tableros, temas, mensajes, perfiles públicos y reportes | Cuentas aprobadas; moderación del equipo |
+| `polls` | `premios-{año}` o propio | Título, descripción, fechas, estado y `questionIds` | Admins. Lectura pública |
+| `forum_*`, `public_profiles` | varios | Tableros, temas, mensajes, perfiles públicos (`groupId` opcional) y reportes | Cuentas aprobadas; moderación del equipo |
 
 No hay colección de comentarios. La única escritura de una cuenta que todavía no está aprobada es crear su propio `users/{uid}` en `pending`. Votar (y el +1 del conteo) exige `approved` o ser admin.
 
 **Cuentas que ya existen.** Al iniciar sesión, si no hay `users/{uid}`, la app lo crea en `pending`. Así las 3 cuentas actuales quedan pendientes en el próximo ingreso. Quien tiene documento en `admins/{uid}` se trata como aprobada aunque el doc de `users` diga otra cosa. Hoy el admin de la consola es `dragonscuro@gmail.com`, uid `KSYfIlDs4BXmIUyQq1r4zbIk3a52`. Ese doc no se crea desde la app.
 
-**Post de premios.** El admin publica un post con el año (id fijo `premios-2026`, campo `contestYear`). Ese post lista las categorías de ese año: si la pregunta sigue abierta, la UI de voto; si cerró, el resultado con el gráfico. 2025 se lee de `awards_archive/2025` y, si no hay documento, del bloque de `awards-2025.data.ts`.
+**Post de premios.** El admin publica un post con el año (id fijo `premios-2026`, campo `contestYear`). Ese post lista la votación de ese año: si la pregunta sigue abierta, la UI de voto; si cerró, el resultado con el gráfico. 2025 se lee solo de `awards_archive/2025`. El lore público se lee de `lore/world` y `lore/cast`.
 
 **Por qué `tallies`:** los votos son privados (cada quien solo lee el suyo), pero los conteos son públicos. El voto y el +1 se escriben en una transacción; las reglas comprueban con `existsAfter/getAfter` que el +1 corresponde a un voto nuevo del mismo usuario.
 

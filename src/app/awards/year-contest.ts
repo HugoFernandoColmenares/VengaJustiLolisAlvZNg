@@ -8,10 +8,11 @@ import { Awards2025Page, awardFragmentHref, scrollToAwardFragment, settleAwardFr
 import { BarChart } from './bar-chart';
 import { AlreadyVotedError, PendingAccountError, canVote, categoryIsOpen, choiceModeOf, errorText, hasNickname } from './domain';
 import { WinnerSlab } from './winner-slab';
-import { Category, VoteResult } from '../core/backend/models';
+import { Category, Poll, VoteResult } from '../core/backend/models';
 import { httpsImageUrl } from '../media/image-optimize.data';
 import { SITE } from '../site/site.port';
 import { comicHero } from '../shared/comic-fill';
+import { daysUntil } from '../shared/list-query';
 
 @Component({
   selector: 'app-year-contest',
@@ -21,6 +22,13 @@ import { comicHero } from '../shared/comic-fill';
       <app-awards-2025 />
     } @else {
       <div class="stack">
+        @if (data.value()?.poll; as poll) {
+          <section class="card card__body">
+            <h2 class="section-title">{{ poll.title }}</h2>
+            <p>{{ poll.description }}</p>
+            <p class="hint">Estado: {{ statusLabel(poll.status) }}@if (daysLeft() !== null) { · {{ daysLeft() }} días para finalizar }</p>
+          </section>
+        }
         <p class="kicker">Un voto por categoría. El voto es definitivo: no se puede cambiar después.</p>
 
         @if (openCount() > 0) {
@@ -149,14 +157,16 @@ export class YearContest {
       const archive = await this.site.getAwardsArchive(params.year);
       const categories = (await this.awards.listCategories(params.year)).filter(c => !c.archived);
       if (archive && categories.length === 0) {
-        return { archive: true, categories: [], mine: {} as Record<string, string[]>, tallies: {} as Record<string, VoteResult[]> };
+        return { archive: true, poll: null as Poll | null, categories: [], mine: {} as Record<string, string[]>, tallies: {} as Record<string, VoteResult[]> };
       }
+      const polls = await this.awards.listPolls();
+      const poll = polls.find(item => item.year === params.year) ?? await this.awards.getPoll(`premios-${params.year}`);
       const mine = await this.awards.myVotes(params.year);
       const tallies: Record<string, VoteResult[]> = {};
       await Promise.all(categories.map(async category => {
         if (!categoryIsOpen(category)) tallies[category.id] = await this.awards.tally(params.year, category.id);
       }));
-      return { archive: false, categories, mine, tallies };
+      return { archive: false, poll, categories, mine, tallies };
     },
   });
 
@@ -201,6 +211,13 @@ export class YearContest {
   }
   protected tied(results: VoteResult[] | undefined) {
     return this.winner(results).includes(', ');
+  }
+  protected daysLeft() { return daysUntil(this.data.value()?.poll?.closesAt); }
+  protected statusLabel(status: string) {
+    if (status === 'open') return 'Abierta';
+    if (status === 'closed') return 'Cerrada';
+    if (status === 'archived') return 'Archivada';
+    return 'Borrador';
   }
   protected login() {
     this.identity.signIn().catch((error: unknown) => this.message.set({ text: errorText(error, 'No se pudo entrar.'), error: true }));

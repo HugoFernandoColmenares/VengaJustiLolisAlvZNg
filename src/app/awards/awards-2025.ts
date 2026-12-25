@@ -1,7 +1,6 @@
 import { afterNextRender, Component, inject, resource } from '@angular/core';
 import { InkStamp } from '../shared/ink-stamp';
 import { comicFill, comicHero } from '../shared/comic-fill';
-import { AWARDS_2025, OPINIONS_2025 } from './awards-2025.data';
 import { BarChart } from './bar-chart';
 import { WinnerSlab } from './winner-slab';
 import { SITE } from '../site/site.port';
@@ -35,6 +34,8 @@ export function settleAwardFragment(id = location.hash.replace(/^#/, '')): void 
   imports: [BarChart, WinnerSlab, InkStamp],
   template: `
     <div class="stack">
+      @if (data.isLoading()) { <p class="notice" role="status">Cargando premios 2025…</p> }
+      @if (!data.isLoading() && !awards().length) { <p class="notice">Los resultados de 2025 todavía no están en el archivo del sitio.</p> }
       <nav aria-label="Categorías 2025" class="jump">
         @for (c of awards(); track c.id) {
           <a class="btn" [href]="fragmentHref(c.id)" (click)="go($event, c.id)">{{ c.title }}</a>
@@ -95,8 +96,8 @@ export class Awards2025Page {
   private readonly site = inject(SITE);
   private readonly data = resource({ loader: () => this.site.getAwardsArchive(2025) });
   constructor() { afterNextRender(() => settleAwardFragment()); }
-  protected awards() { return this.data.value()?.categories ?? AWARDS_2025; }
-  protected opinions() { return this.data.value()?.opinions ?? OPINIONS_2025; }
+  protected awards() { return this.data.value()?.categories ?? []; }
+  protected opinions() { return this.data.value()?.opinions ?? []; }
   protected fragmentHref(id: string): string {
     return awardFragmentHref(location.pathname, id);
   }

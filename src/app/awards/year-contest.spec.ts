@@ -16,6 +16,10 @@ const member: AppUser = {
 
 function awardsFor(category: Category, mine: Record<string, string[]>, tally: VoteResult[]): AwardsPort {
   return {
+    listPolls: async () => [],
+    getPoll: async () => null,
+    savePoll: async () => undefined,
+    deletePoll: async () => undefined,
     listCategories: async () => [category],
     saveCategory: async () => undefined,
     deleteCategory: async () => undefined,

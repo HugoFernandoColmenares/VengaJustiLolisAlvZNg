@@ -18,6 +18,7 @@ export interface Category {
   id: string; year: number; title: string; description: string; nominees: string[]; open: boolean; order: number;
   /** URL pública de la portada (Supabase Storage). */
   image?: string | null;
+  pollId?: string | null;
   /** Fotos opcionales. El voto sigue usando `nominees` (solo el nombre). */
   nomineeImages?: NomineeImage[];
   /** Selección única (radio) o múltiple (casillas), como en Google Forms. */
@@ -27,6 +28,26 @@ export interface Category {
   /** Cierre de la ventana, en ms. Null = sin fecha de fin. */
   closesAt?: number | null;
   archived?: boolean;
+}
+
+export type PollStatus = 'draft' | 'open' | 'closed' | 'archived';
+
+/** Pregunta de una votación. Vive en `categories` y se referencia desde el poll. */
+export interface PollQuestion {
+  id: string;
+  title: string;
+}
+
+/** Votación única, separada del post. Las preguntas siguen en `categories`. */
+export interface Poll {
+  id: string;
+  title: string;
+  description: string;
+  year: number;
+  opensAt: number | null;
+  closesAt: number | null;
+  status: PollStatus;
+  questions: PollQuestion[];
 }
 
 /** Voto: id del documento = `${year}_${categoryId}_${uid}` → 1 voto por usuario/categoría/año. */
@@ -157,6 +178,8 @@ export interface PublicProfile {
   uid: string; nickname: string; role: UserRole; photoURL: string | null;
   signature: string; title: string; birthdayMD: string | null; joinedAt: number;
   postCount: number; lastPostAt: number | null;
+  /** Id del grupo organizado elegido en el perfil. */
+  groupId?: string | null;
 }
 
 export interface ForumReport {

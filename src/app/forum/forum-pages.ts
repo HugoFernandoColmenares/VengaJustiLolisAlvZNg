@@ -1,10 +1,16 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, input, resource, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { canParticipate, errorText, hasNickname } from '../awards/domain';
 import { AppUser } from '../core/backend/models';
 import { IDENTITY } from '../identity/identity.port';
+import { CardGrid, CardItem } from '../shared/card-grid';
+import { DataTable, TableRow } from '../shared/data-table';
+import { FilterBar } from '../shared/filter-bar';
+import { matchesQuery, paginate } from '../shared/list-query';
+import { Pagination } from '../shared/pagination';
+import { ListView, ViewToggle } from '../shared/view-toggle';
 import { FORUM } from './forum.port';
 
 function forumAccess(current: AppUser | null) {
@@ -59,7 +65,8 @@ export class ForumIndexPage {
 
 @Component({
   selector: 'app-forum-board',
-  imports: [RouterLink, FormsModule, DatePipe],
+  imports: [RouterLink, FormsModule, CardGrid, DataTable, FilterBar, Pagination, ViewToggle],
+  providers: [DatePipe],
   template: `
     <div class="container page stack">
       <p class="crumbs"><a routerLink="/foro">Foro</a> » {{ boardName() }}</p>
@@ -82,22 +89,15 @@ export class ForumIndexPage {
         }
         @if (threads.isLoading()) { <p class="notice" role="status">Cargando temas…</p> }
         @if (threads.error()) { <p class="notice notice--error" role="alert">No se pudieron cargar los temas.</p> }
-        <ul class="threads">
-          @for (t of threads.value() ?? []; track t.id) {
-            <li class="card thread">
-              <a [routerLink]="['/foro', boardId(), t.id]">
-                @if (t.pinned) { <span class="badge">Fijado</span> }
-                @if (t.locked) { <span class="badge">Cerrado</span> }
-                <strong>{{ t.title }}</strong>
-                <span class="meta">{{ t.replyCount }} respuestas · {{ t.lastPostAt | date: 'short' }}</span>
-              </a>
-            </li>
-          } @empty {
-            @if (!threads.isLoading() && !threads.error()) {
-              <li class="notice">Todavía no hay temas en este tablero.</li>
-            }
-          }
-        </ul>
+        <app-filter-bar [query]="query()" [selected]="state()" [options]="stateOptions" searchId="foro-buscar" filterId="foro-estado"
+                        placeholder="Título o etiqueta" (queryChange)="setQuery($event)" (selectedChange)="setState($event)" />
+        <app-view-toggle [view]="view()" (viewChange)="view.set($event)" />
+        @if (view() === 'cards') {
+          <app-card-grid [items]="cards()" empty="No hay temas con ese filtro." />
+        } @else {
+          <app-data-table [columns]="columns" [rows]="rows()" [showActions]="false" empty="No hay temas con ese filtro." />
+        }
+        <app-pagination [page]="slice().page" [pages]="slice().pages" [total]="slice().total" (pageChange)="page.set($event)" />
       }
     </div>
   `,
@@ -123,6 +123,53 @@ export class ForumBoardPage {
     loader: ({ params }) => params.canRead ? this.forum.listThreads(params.id) : Promise.resolve([]),
   });
   protected readonly boards = resource({ loader: () => this.forum.listBoards() });
+  private readonly dates = inject(DatePipe);
+  protected readonly query = signal('');
+  protected readonly state = signal('all');
+  protected readonly view = signal<ListView>('cards');
+  protected readonly page = signal(1);
+  protected readonly stateOptions = [
+    { id: 'all', label: 'Todos' },
+    { id: 'pinned', label: 'Fijados' },
+    { id: 'locked', label: 'Cerrados' },
+    { id: 'open', label: 'Abiertos' },
+  ];
+  protected readonly columns = [
+    { key: 'title', label: 'Tema' },
+    { key: 'replies', label: 'Respuestas' },
+    { key: 'state', label: 'Estado' },
+    { key: 'updated', label: 'Actualizado' },
+  ];
+  protected readonly filtered = computed(() => (this.threads.value() ?? []).filter(thread => {
+    const haystack = `${thread.title} ${thread.tags.join(' ')}`;
+    const state = this.state();
+    return matchesQuery(haystack, this.query())
+      && (state === 'all' || (state === 'pinned' && thread.pinned) || (state === 'locked' && thread.locked) || (state === 'open' && !thread.locked));
+  }));
+  protected readonly slice = computed(() => paginate(this.filtered(), this.page(), 8));
+  protected cards(): CardItem[] {
+    return this.slice().items.map(thread => ({
+      id: thread.id,
+      title: thread.title,
+      meta: `${thread.replyCount} respuestas · ${this.dates.transform(thread.lastPostAt, 'short') ?? ''}`,
+      badge: thread.pinned ? 'Fijado' : thread.locked ? 'Cerrado' : undefined,
+      href: ['/foro', this.boardId(), thread.id],
+    }));
+  }
+  protected rows(): TableRow[] {
+    return this.slice().items.map(thread => ({
+      id: thread.id,
+      href: ['/foro', this.boardId(), thread.id],
+      cells: {
+        title: thread.title,
+        replies: String(thread.replyCount),
+        state: thread.pinned ? 'Fijado' : thread.locked ? 'Cerrado' : 'Abierto',
+        updated: this.dates.transform(thread.lastPostAt, 'short') ?? '',
+      },
+    }));
+  }
+  protected setQuery(value: string) { this.query.set(value); this.page.set(1); }
+  protected setState(value: string) { this.state.set(value); this.page.set(1); }
   protected boardName() {
     return this.boards.value()?.find(b => b.id === this.boardId())?.name ?? this.boardId();
   }

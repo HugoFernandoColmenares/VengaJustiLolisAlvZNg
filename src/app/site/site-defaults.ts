@@ -23,7 +23,6 @@ export const DEFAULT_SITE: SiteConfig = {
     { label: 'Inicio', path: '/' },
     { label: 'Posts', path: '/posts' },
     { label: 'Lore', path: '/lore' },
-    { label: 'Elenco', path: '/personajes' },
     { label: 'Foro', path: '/foro' },
   ],
   banner: { enabled: false, text: '', tone: 'info' },
@@ -69,4 +68,4 @@ export const DEFAULT_FORUM_BOARDS: ForumBoard[] = [
   { id: 'offtopic', name: 'Off-topic', description: 'Todo lo demás', order: 5, tint: '#CC65FE' },
 ];
 
-export const KNOWN_PATHS = new Set(['/', '/posts', '/lore', '/personajes', '/foro', '/cuenta', '/admin', '/posts/premios-2025', '/posts/premios-2026']);
+export const KNOWN_PATHS = new Set(['/', '/posts', '/lore', '/lore/elenco', '/lore/grupos', '/personajes', '/foro', '/cuenta', '/admin', '/posts/premios-2025', '/posts/premios-2026']);

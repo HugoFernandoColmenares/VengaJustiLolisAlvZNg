@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 import { AppUser } from '../core/backend/models';
 import { IDENTITY, IdentityPort } from './identity.port';
 import { FORUM, ForumPort } from '../forum/forum.port';
+import { SITE, SitePort } from '../site/site.port';
+import { DEFAULT_SITE } from '../site/site-defaults';
 import { AccountPage } from './account-page';
 
 const forum = {
@@ -38,7 +40,11 @@ describe('AccountPage', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [AccountPage],
-      providers: [provideZonelessChangeDetection(), provideRouter([]), { provide: IDENTITY, useValue: port }, { provide: FORUM, useValue: forum }],
+      providers: [
+        provideZonelessChangeDetection(), provideRouter([]),
+        { provide: IDENTITY, useValue: port }, { provide: FORUM, useValue: forum },
+        { provide: SITE, useValue: { getSiteConfig: async () => DEFAULT_SITE, getLoreCast: async () => ({ characters: [], factions: [] }) } as unknown as SitePort },
+      ],
     });
     const fixture = TestBed.createComponent(AccountPage);
     await fixture.whenStable();

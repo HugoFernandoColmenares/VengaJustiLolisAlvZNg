@@ -22,22 +22,22 @@ This document describes the code as it is. The Spanish [guia-arquitectura.md](gu
 
 ## Routes
 
-Defined in `src/app/app.routes.ts`. The shell in `src/app/app.ts` links Inicio, Posts, Lore, Elenco, Foro, and Entrar (or the nickname and Admin when signed in). `/admin` uses `staffGuard`. Authorization is the guard, backend methods, and Firestore rules.
+Defined in `src/app/app.routes.ts`. The shell in `src/app/app.ts` links Inicio, Posts, Lore, Foro, and Entrar (or the nickname and Admin when signed in). `/admin` uses `staffGuard`. Authorization is the guard, backend methods, and Firestore rules.
 
 | Path | Behavior |
 |---|---|
-| `/` | Home: hero, intro and winner cards from `site_config` / `awards_archive`, with TypeScript fallbacks |
-| `/posts` | Post list, newest first |
+| `/` | Home: hero, intro and winner cards from `site_config` / `awards_archive` |
+| `/posts` | Paginated post list with search, tag filter, and a cards/table toggle |
 | `/posts/:id` | Post body. A year with an `awards_archive` document and no live categories embeds the archive page. Any other contest year embeds `YearContest` |
 | `/posts/premios-YYYY` | Stable contest post id. If the document is missing, `fallbackContestPost()` synthesizes one |
 | `/votar` | Redirects to `/posts/premios-{environment.votingYear}` (2026) |
 | `/premios` | Redirects to `/posts/premios-2025` |
 | `/premios/:year` | Redirects to the contest post when `year` is four digits, otherwise `/posts` |
-| `/lore` | Synopsis, gameplay, Ciudad Nueva McOndo. Reads `lore/world`, falls back to `lore.data.ts` |
-| `/personajes` | Cast and factions. Linked from the header. Reads `lore/cast` |
-| `/foro`, `/foro/:boardId`, `/foro/:boardId/:threadId` | Forum index, board, and thread. Approved accounts only |
-| `/cuenta` | Nickname (required to vote), optional birthday, and forum signature |
-| `/admin` | Staff panel. Children: resumen, usuarios, blog, votaciones, archivo, lore, sitio, foro |
+| `/lore` | Synopsis, gameplay, Ciudad Nueva McOndo. Reads `lore/world` |
+| `/lore/elenco`, `/lore/grupos` | Cast and organized groups. `/personajes` redirects to `/lore/elenco` |
+| `/foro`, `/foro/:boardId`, `/foro/:boardId/:threadId` | Forum index, board, and thread. Approved accounts only. Board lists paginate and can switch cards/table |
+| `/cuenta` | Nickname, optional birthday, forum signature, organized group, and medals |
+| `/admin` | Staff panel. Children: resumen, usuarios, blog, votaciones, archivo, lore, sitio, foro. Each list is a table; the form opens from row actions |
 | `**` | Themed 404 |
 
 Route titles are set on the route. A resolved post updates the document title from the post. Open Graph and the canonical URL live in `src/index.html`.
@@ -52,9 +52,11 @@ src/app/
   editorial/             posts, post detail, post form
   forum/                 forum pages and port
   site/                  site config, lore, and archive port plus fallbacks
-  lore/                  lore page, cast page, lore.data.ts
+  lore/                  lore page, cast/groups page, lore nav. Demo seeds from lore.data.ts
+  medals/                medal model and scalable medal service
   media/                 image field, optimize, upload client
   pages/                 home, admin shell, admin modules, not-found
+  shared/                table, card grid, pagination, filters, view toggle, medal rack
   core/backend/          Backend intersection, models, Firebase and local implementations
 src/environments/environment.ts
 firestore.rules, firestore.indexes.json, firebase.json
@@ -62,16 +64,16 @@ supabase/functions/vengajusti-upload/
 mcp/                     read.mjs, write.mjs, auth.mjs, firestore-rest.mjs, media.mjs
 ```
 
-`shared/` holds the ink stamp, comic fills, and page meta. The admin shell chooses the signed-out card, the non-staff refusal, or the module nav plus a child route.
+`shared/` holds the ink stamp, comic fills, page meta, data table, card grid, pagination, filters, view toggle, and medal rack. The admin shell chooses the signed-out card, the non-staff refusal, or the module nav plus a child route.
 
 ## Bounded contexts that the code implies
 
 The code does not name contexts. The behavior separates into six:
 
 1. **Identity.** Google or demo sign-in, `users/{uid}` with `pending | approved | rejected` and `role` `user | editor | admin`, and `admins/{uid}` which is console-managed and always treated as approved admin. The public name is `nickname` (1–40 characters, saved on `/cuenta`). `birthday` is optional `YYYY-MM-DD` and does not gate voting. `displayName` stays the Google name on the admin roster. A signed-in person with an empty nickname is sent to `/cuenta` once and cannot vote until they save one. Demo `signInDemo()` signs in Kevin as pending, Yohane as rejected, or Ralex as an approved member, each with a nickname. Kevin's birthday stays empty. Each button sets that status, so approving Kevin in the roster does not turn the pending button into a voter. Staff (`admin` or `editor`) can open `/admin`. Only admins approve users and edit votes.
-2. **Awards.** A year has categories, nominees, one vote per user per category, and a tally. A category has `choiceMode` `single` or `multiple`, optional `opensAt` / `closesAt`, and is archived instead of deleted. New votes increment `tallies/{id}/counts/{nominee}` without reading the total. That total is readable only after the category closes. A year with an `awards_archive` document and no live categories renders the archive page. Home winners read that archive, with `AWARDS_2025` as fallback.
+2. **Awards.** A poll has title, description, year, start, end, status, and a questions array. Questions stay in `categories`. A category has `choiceMode` `single` or `multiple`, optional `opensAt` / `closesAt`, and is archived instead of deleted. New votes increment `tallies/{id}/counts/{nominee}` without reading the total. That total is readable only after the category closes. A year with an `awards_archive` document and no live categories renders the archive page. Home winners and the 2025 post read that archive from the backend.
 3. **Editorial.** Posts. A contest post is a post whose id is `premios-{year}` and whose `contestYear` is set. Creating that post replaces the previous body for that year. The admin form can also edit a post in place, including the contest year, and delete it after a second click. Editing a contest post shows the category form so an admin can change question type and dates. Categories work the same way: edit keeps the id, archive asks again on the row.
-4. **Lore and site.** `site_config/main`, `lore/world`, `lore/cast`, and `awards_archive/{year}` hold the editable copy. `site-defaults.ts` and `lore.data.ts` remain the fallback when a document is missing.
+4. **Lore and site.** `site_config/main`, `lore/world`, `lore/cast`, and `awards_archive/{year}` hold the editable copy. Demo mode seeds those documents from `site-defaults.ts`. Public pages read the backend.
 5. **Forum.** Boards, threads, posts, public profiles, and reports. Approved accounts read and write. Staff pin, lock, hide, and resolve reports. Only admins create boards or delete threads.
 6. **Media.** Client optimization, then an Edge Function that checks a Firebase ID token and either `admins/{uid}` or an approved `users/{uid}` with role `admin` or `editor`. Demo mode disables the file input because there is no ID token.
 
@@ -94,10 +96,11 @@ Types in `src/app/core/backend/models.ts` are Firestore-shaped interfaces. `vote
 | `awards_archive/{year}` | year | Admins |
 | `forum_boards/{id}` | slug | Admins write. Approved accounts read |
 | `forum_threads/{id}`, `forum_posts/{id}` | auto | Approved accounts write their own. Staff moderate |
-| `public_profiles/{uid}` | uid | The owner. Forum reads nickname and role from here |
+| `public_profiles/{uid}` | uid | The owner. Forum reads nickname, role, and optional `groupId` from here |
 | `forum_reports/{id}` | auto | Approved accounts create. Staff resolve |
+| `polls/{id}` | `premios-{year}` or custom | Admins write. Public read. Questions stay in `categories` |
 
-`environment.votingYear` (2026) is the default year the admin UI edits. Historical results live in `awards_archive`, with `awards-2025.data.ts` as fallback.
+`environment.votingYear` (2026) is the default year the admin UI edits. Historical results live in `awards_archive`.
 
 Both backends build the chart with `tallyFrom`, so every nominee starts at zero. Firebase adds the legacy map and the per-nominee counters.
 

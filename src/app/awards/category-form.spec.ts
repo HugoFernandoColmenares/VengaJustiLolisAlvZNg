@@ -5,6 +5,10 @@ import { AWARDS, AwardsPort } from './awards.port';
 import { CategoryForm } from './category-form';
 
 const awards: AwardsPort = {
+  listPolls: async () => [],
+  getPoll: async () => null,
+  savePoll: async () => undefined,
+  deletePoll: async () => undefined,
   listCategories: async () => [],
   saveCategory: async () => undefined,
   deleteCategory: async () => undefined,
@@ -42,6 +46,10 @@ describe('CategoryForm', () => {
     });
     const fixture = TestBed.createComponent(CategoryForm);
     fixture.componentRef.setInput('year', 2026);
+    await fixture.whenStable();
+    const create = [...fixture.nativeElement.querySelectorAll('button')].find(button => button.textContent?.includes('Crear pregunta')) as HTMLButtonElement;
+    create.click();
+    fixture.detectChanges();
     await fixture.whenStable();
     const title = fixture.nativeElement.querySelector('#ct') as HTMLInputElement;
     const names = fixture.nativeElement.querySelector('#cn') as HTMLTextAreaElement;

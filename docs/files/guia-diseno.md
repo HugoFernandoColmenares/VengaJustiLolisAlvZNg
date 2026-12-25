@@ -61,7 +61,7 @@ Borde `--bw: 3px`. Sombras: `--sh-sm` 3/3, `--sh` 6/6, `--sh-lg` 10/10 (hover).
 |---|---|
 | < 768 px | Una columna, sin inclinaciones, menú hamburguesa (≥48 px), CTA apilados |
 | 768–1023 px | Rejillas de 2 columnas, inclinaciones activas, aún menú hamburguesa |
-| ≥ 1024 px | Menú horizontal (Inicio, Posts, Lore, Elenco, Foro, Entrar) |
+| ≥ 1024 px | Menú horizontal (Inicio, Posts, Lore, Foro, Entrar) |
 | ≥ 1100 px | Personajes en 4 columnas, ganadores en 3 |
 Nunca debe existir scroll horizontal (verificado con Playwright a 360/768/1366/1920).
 
@@ -76,9 +76,9 @@ Nunca debe existir scroll horizontal (verificado con Playwright a 360/768/1366/1
 7. Categoría cerrada: caja amarilla con el resultado y el gráfico. No pide sesión.
 
 **Posts**
-1. `/posts`: lista cronológica (más nuevo primero) con fecha en formato es-CO, autor, extracto y "Leer más". El post de premios lleva la etiqueta "Premios {año}".
+1. `/posts`: lista paginada con búsqueda, filtro y cambio entre tarjetas y tabla. El post de premios lleva la etiqueta "Premios {año}".
 2. `/posts/:id`: artículo con saltos de línea respetados, etiquetas y, si tiene año, la votación o los resultados.
-3. Admin o editor: botón "+ Nuevo post" → `/admin/blog`. Título ≤140, contenido, etiquetas, año de premios opcional y portada. Al editar un post de premios, el admin ve también las preguntas de ese año.
+3. Admin o editor: `/admin/blog` muestra la tabla. Crear, ver o editar abre el formulario y oculta la tabla. Título ≤140, contenido, etiquetas, año de premios opcional y portada.
 
 **Admin de categorías y usuarios**
-`/admin/usuarios` aprueba, rechaza, revoca y cambia el rol. `/admin/votaciones` crea o edita cada pregunta: título, descripción, selección única o múltiple, opciones (una por línea), inicio, fin, orden y si la votación sigue abierta. Archivar pide confirmación.
+`/admin/usuarios` lista cuentas en tabla. Ver o editar abre el formulario de estado y rol. `/admin/votaciones` lista el objeto de votación (título, fechas, estado, días y preguntas) y, desde ahí, las preguntas.

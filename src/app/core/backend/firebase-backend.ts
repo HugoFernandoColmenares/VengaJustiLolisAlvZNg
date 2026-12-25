@@ -11,11 +11,11 @@ import {
   hasNickname, nicknameProblem, postProblem, slug, tallyFrom, voteChoices, voteId,
 } from '../../awards/domain';
 import { PostDraft } from '../../editorial/editorial.port';
-import { DEFAULT_ARCHIVE_2025, DEFAULT_FORUM_BOARDS, DEFAULT_LORE_CAST, DEFAULT_LORE_WORLD, DEFAULT_SITE } from '../../site/site-defaults';
+import { DEFAULT_FORUM_BOARDS, DEFAULT_SITE } from '../../site/site-defaults';
 import { Backend } from './backend';
 import {
   AccountStatus, AppUser, AwardsArchive, Category, ForumBoard, ForumPost, ForumReport, ForumThread, LoreCast, LoreWorld,
-  NomineeImage, Post, PublicProfile, SiteConfig, UserAccount, UserRole, VoteResult,
+  NomineeImage, Poll, PollStatus, Post, PublicProfile, SiteConfig, UserAccount, UserRole, VoteResult,
 } from './models';
 
 type FirebaseConfig = Record<string, string>;
@@ -70,6 +70,45 @@ export class FirebaseBackend implements Backend {
     if (!account) throw new Error('Inicia sesión primero.');
     await this.refreshSession(account);
     if (this.user()?.registrationError) throw new Error(this.user()!.registrationError!);
+  }
+
+  async listPolls() {
+    const categories = (await getDocs(collection(this.db, 'categories'))).docs.map(item => asCategory(item.id, item.data()));
+    try {
+      const pollSnap = await getDocs(collection(this.db, 'polls'));
+      const polls = pollSnap.docs.map(item => withQuestions(asPoll(item.id, item.data()), categories))
+        .sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, 'es'));
+      if (polls.length) return polls;
+    } catch { /* las reglas viejas todavía no exponen polls */ }
+    const years = [...new Set(categories.map(item => item.year).filter(year => year >= 2000))];
+    return years.sort((a, b) => b - a).map(year => withQuestions(synthesizedPoll(year), categories));
+  }
+  async getPoll(id: string) {
+    try {
+      const snap = await getDoc(doc(this.db, 'polls', id));
+      if (snap.exists()) return withQuestions(asPoll(snap.id, snap.data()), await this.listCategories(asPoll(snap.id, snap.data()).year));
+    } catch { /* respaldo por año */ }
+    const year = Number(id.replace(/^premios-/, ''));
+    if (year < 2000) return null;
+    return withQuestions(synthesizedPoll(year), await this.listCategories(year));
+  }
+  async savePoll(poll: Poll) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    const title = poll.title.trim();
+    if (!title || title.length > 140) throw new Error('El título de la votación tiene que tener entre 1 y 140 caracteres.');
+    await setDoc(doc(this.db, 'polls', poll.id), {
+      title,
+      description: poll.description.trim().slice(0, 2000),
+      year: poll.year,
+      opensAt: poll.opensAt,
+      closesAt: poll.closesAt,
+      status: poll.status,
+      questionIds: poll.questions.map(question => question.id),
+    });
+  }
+  async deletePoll(id: string) {
+    if (!this.user()?.isAdmin) throw new Error('Solo admins.');
+    await updateDoc(doc(this.db, 'polls', id), { status: 'archived' });
   }
 
   async listCategories(year: number) {
@@ -276,9 +315,9 @@ export class FirebaseBackend implements Backend {
   async getLoreWorld(): Promise<LoreWorld> {
     try {
       const snap = await getDoc(doc(this.db, 'lore', 'world'));
-      return snap.exists() ? asWorld(snap.data()) : structuredClone(DEFAULT_LORE_WORLD);
+      return snap.exists() ? asWorld(snap.data()) : emptyWorld();
     } catch {
-      return structuredClone(DEFAULT_LORE_WORLD);
+      return emptyWorld();
     }
   }
   async saveLoreWorld(world: LoreWorld) {
@@ -288,9 +327,9 @@ export class FirebaseBackend implements Backend {
   async getLoreCast(): Promise<LoreCast> {
     try {
       const snap = await getDoc(doc(this.db, 'lore', 'cast'));
-      return snap.exists() ? asCast(snap.data()) : structuredClone(DEFAULT_LORE_CAST);
+      return snap.exists() ? asCast(snap.data()) : { characters: [], factions: [] };
     } catch {
-      return structuredClone(DEFAULT_LORE_CAST);
+      return { characters: [], factions: [] };
     }
   }
   async saveLoreCast(cast: LoreCast) {
@@ -302,7 +341,7 @@ export class FirebaseBackend implements Backend {
       const snap = await getDoc(doc(this.db, 'awards_archive', String(year)));
       if (snap.exists()) return asArchive(year, snap.data());
     } catch { /* respaldo */ }
-    return year === 2025 ? structuredClone(DEFAULT_ARCHIVE_2025) : null;
+    return null;
   }
   async saveAwardsArchive(archive: AwardsArchive) {
     if (!this.user()?.isAdmin) throw new Error('Solo admins.');
@@ -428,7 +467,7 @@ export class FirebaseBackend implements Backend {
     const snap = await getDoc(doc(this.db, 'public_profiles', uid));
     return snap.exists() ? asProfile(uid, snap.data()) : null;
   }
-  async savePublicProfile(input: { signature: string; birthdayMD: string | null }) {
+  async savePublicProfile(input: { signature: string; birthdayMD: string | null; groupId?: string | null }) {
     const me = this.requireForum();
     await this.ensurePublicProfile(me);
     await updateDoc(doc(this.db, 'public_profiles', me.uid), {
@@ -437,6 +476,7 @@ export class FirebaseBackend implements Backend {
       nickname: me.nickname,
       role: me.role,
       photoURL: me.photoURL,
+      groupId: input.groupId?.trim() || null,
     });
   }
   async reportPost(postId: string, threadId: string, reason: string) {
@@ -595,6 +635,7 @@ function asCategory(docId: string, data: DocumentData): Category {
     opensAt: typeof data['opensAt'] === 'number' ? data['opensAt'] : null,
     closesAt: typeof data['closesAt'] === 'number' ? data['closesAt'] : null,
     archived: data['archived'] === true,
+    pollId: typeof data['pollId'] === 'string' ? data['pollId'] : null,
     ...(nomineeImages.length ? { nomineeImages } : {}),
   };
 }
@@ -655,22 +696,48 @@ function asSite(data: DocumentData): SiteConfig {
   };
 }
 
-function asWorld(data: DocumentData): LoreWorld {
+function emptyWorld(): LoreWorld {
   return {
-    ...DEFAULT_LORE_WORLD,
-    tagline: typeof data['tagline'] === 'string' ? data['tagline'] : DEFAULT_LORE_WORLD.tagline,
-    gameStatus: typeof data['gameStatus'] === 'string' ? data['gameStatus'] : DEFAULT_LORE_WORLD.gameStatus,
-    synopsis: stringList(data['synopsis']).length ? stringList(data['synopsis']) : DEFAULT_LORE_WORLD.synopsis,
-    intro: stringList(data['intro']).length ? stringList(data['intro']) : DEFAULT_LORE_WORLD.intro,
-    introTitle: typeof data['introTitle'] === 'string' ? data['introTitle'] : DEFAULT_LORE_WORLD.introTitle,
-    quote: typeof data['quote'] === 'string' ? data['quote'] : DEFAULT_LORE_WORLD.quote,
+    tagline: '',
+    gameStatus: '',
+    synopsis: [],
+    intro: [],
+    introTitle: '',
+    quote: '',
+    gameplay: { title: '', paragraphs: [], bullets: [] },
+    locations: [],
+  };
+}
+
+function asWorld(data: DocumentData): LoreWorld {
+  const gameplay = data['gameplay'] && typeof data['gameplay'] === 'object' ? data['gameplay'] as DocumentData : {};
+  const locations = Array.isArray(data['locations']) ? data['locations'] as DocumentData[] : [];
+  return {
+    tagline: typeof data['tagline'] === 'string' ? data['tagline'] : '',
+    gameStatus: typeof data['gameStatus'] === 'string' ? data['gameStatus'] : '',
+    synopsis: stringList(data['synopsis']),
+    intro: stringList(data['intro']),
+    introTitle: typeof data['introTitle'] === 'string' ? data['introTitle'] : '',
+    quote: typeof data['quote'] === 'string' ? data['quote'] : '',
+    gameplay: {
+      title: typeof gameplay['title'] === 'string' ? gameplay['title'] : '',
+      paragraphs: stringList(gameplay['paragraphs']),
+      bullets: stringList(gameplay['bullets']),
+    },
+    locations: locations.map(item => ({
+      id: typeof item['id'] === 'string' ? item['id'] : '',
+      name: typeof item['name'] === 'string' ? item['name'] : '',
+      paragraphs: stringList(item['paragraphs']),
+      quote: typeof item['quote'] === 'string' ? item['quote'] : '',
+    })).filter(item => item.id || item.name),
   };
 }
 
 function asCast(data: DocumentData): LoreCast {
-  const characters = Array.isArray(data['characters']) ? data['characters'] as LoreCast['characters'] : DEFAULT_LORE_CAST.characters;
-  const factions = Array.isArray(data['factions']) ? data['factions'] as LoreCast['factions'] : DEFAULT_LORE_CAST.factions;
-  return { characters, factions };
+  return {
+    characters: Array.isArray(data['characters']) ? data['characters'] as LoreCast['characters'] : [],
+    factions: Array.isArray(data['factions']) ? data['factions'] as LoreCast['factions'] : [],
+  };
 }
 
 function asArchive(year: number, data: DocumentData): AwardsArchive {
@@ -739,6 +806,42 @@ function asProfile(uid: string, data: DocumentData): PublicProfile {
     joinedAt: typeof data['joinedAt'] === 'number' ? data['joinedAt'] : 0,
     postCount: typeof data['postCount'] === 'number' ? data['postCount'] : 0,
     lastPostAt: data['lastPostAt'] ? asTime(data['lastPostAt']) : null,
+    groupId: typeof data['groupId'] === 'string' ? data['groupId'] : null,
+  };
+}
+
+function asPoll(id: string, data: DocumentData): Poll {
+  const status = data['status'];
+  return {
+    id,
+    title: typeof data['title'] === 'string' ? data['title'] : id,
+    description: typeof data['description'] === 'string' ? data['description'] : '',
+    year: typeof data['year'] === 'number' ? data['year'] : 0,
+    opensAt: typeof data['opensAt'] === 'number' ? data['opensAt'] : null,
+    closesAt: typeof data['closesAt'] === 'number' ? data['closesAt'] : null,
+    status: status === 'draft' || status === 'closed' || status === 'archived' || status === 'open' ? status : 'draft',
+    questions: [],
+  };
+}
+
+function withQuestions(poll: Poll, categories: Category[]): Poll {
+  const questions = categories
+    .filter(category => !category.archived && (category.pollId ? category.pollId === poll.id : category.year === poll.year))
+    .sort((a, b) => a.order - b.order)
+    .map(category => ({ id: category.id, title: category.title }));
+  return { ...poll, questions };
+}
+
+function synthesizedPoll(year: number): Poll {
+  return {
+    id: `premios-${year}`,
+    title: `Premios ${year}`,
+    description: `Votación de los premios ${year}.`,
+    year,
+    opensAt: null,
+    closesAt: null,
+    status: 'open' as PollStatus,
+    questions: [],
   };
 }
 

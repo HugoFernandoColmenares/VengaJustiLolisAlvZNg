@@ -2,7 +2,7 @@ import { Component, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { InkStamp } from '../shared/ink-stamp';
 import { SITE } from '../site/site.port';
-import { DEFAULT_ARCHIVE_2025, DEFAULT_SITE } from '../site/site-defaults';
+import { DEFAULT_SITE } from '../site/site-defaults';
 
 @Component({
   selector: 'app-home',
@@ -16,7 +16,7 @@ import { DEFAULT_ARCHIVE_2025, DEFAULT_SITE } from '../site/site-defaults';
         <div class="hero__cta">
           <a class="btn btn--pink" [routerLink]="votePath()">Votar Premios {{ year() }}</a>
           <a class="btn" routerLink="/posts/premios-2025">Ganadores 2025</a>
-          <a class="btn btn--blue" routerLink="/lore">Entrar al lore</a>
+          <a class="btn btn--yellow" routerLink="/lore">Entrar al lore</a>
         </div>
       </div>
     </section>
@@ -32,6 +32,7 @@ import { DEFAULT_ARCHIVE_2025, DEFAULT_SITE } from '../site/site-defaults';
 
       <section aria-labelledby="ganadores">
         <h2 id="ganadores" class="section-title center stamped"><app-ink-stamp /> Ganadores 2025</h2>
+        @if (!archive().categories.length) { <p class="notice">Los ganadores de 2025 se leen del archivo del sitio.</p> }
         <ul class="grid grid--3 winners">
           @for (c of archive().categories; track c.id) {
             <li class="card winner">
@@ -73,11 +74,11 @@ export class HomePage {
   private readonly data = resource({
     loader: async () => ({
       config: await this.site.getSiteConfig(),
-      archive: await this.site.getAwardsArchive(2025) ?? DEFAULT_ARCHIVE_2025,
+      archive: await this.site.getAwardsArchive(2025),
     }),
   });
   protected home() { return this.data.value()?.config.home ?? DEFAULT_SITE.home; }
   protected year() { return this.data.value()?.config.activeAwardsYear ?? DEFAULT_SITE.activeAwardsYear; }
-  protected archive() { return this.data.value()?.archive ?? DEFAULT_ARCHIVE_2025; }
+  protected archive() { return this.data.value()?.archive ?? { categories: [] }; }
   protected votePath() { return `/posts/premios-${this.year()}`; }
 }
